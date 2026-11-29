@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Pi-neCraft Web</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  body { margin: 0; background: #0d0d1a; color: #e6e6f0; font-family: system-ui, sans-serif;
+         display: flex; flex-direction: column; align-items: center; padding: 16px; gap: 16px; }
+  #connect-bar { display: flex; gap: 8px; }
+  input { padding: 8px 12px; border-radius: 6px; border: 1px solid #444; background: #1a1a2e;
+          color: #fff; font-size: 16px; width: 160px; }
+  button { padding: 10px 14px; border-radius: 8px; border: none; background: #2b2b48; color: #fff;
+           font-size: 14px; font-weight: 600; cursor: pointer; touch-action: none; }
+  button:active, button.active { background: #5865f2; }
+  #viewport { position: relative; width: 480px; max-width: 95vw; aspect-ratio: 4 / 3; background: #000;
+              border: 2px solid #333; border-radius: 8px; overflow: hidden; }
+  #stream { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; display: block; }
+  #crosshair { position: absolute; top: 50%; left: 50%; width: 16px; height: 16px;
+               transform: translate(-50%, -50%); pointer-events: none; }
+  #crosshair::before, #crosshair::after { content: ""; position: absolute;
+               background: rgba(255,255,255,0.85); box-shadow: 0 0 2px #000; }
+  #crosshair::before { left: 7px; top: 0; width: 2px; height: 16px; }
+  #crosshair::after  { top: 7px; left: 0; height: 2px; width: 16px; }
+  #hud { position: absolute; top: 8px; left: 10px; right: 10px; display: flex;
+         justify-content: space-between; font-weight: bold; text-shadow: 1px 1px 2px #000; pointer-events: none; }
+  #health { color: #ff4d4d; }
+  .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px; max-width: 520px; }
+  .pad { display: grid; grid-template-columns: repeat(3, 72px); grid-auto-rows: 52px; gap: 6px; }
+  .pad button { width: 100%; height: 100%; }
+  .empty { visibility: hidden; }
+</style>
+</head>
+<body>
+  <div id="connect-bar">
+    <input id="user" value="" maxlength="16" placeholder="Username">
+    <button id="join-btn">Connect</button>
+  </div>
+
+  <div id="viewport">
+    <img id="stream" alt="Game Stream">
+    <div id="crosshair"></div>
+    <div id="hud"><span id="health">HP: --</span><span id="status">Idle</span></div>
+  </div>
+
+  <div class="controls">
+    <div class="pad">
+      <div class="empty"></div><button data-act="forward">Fwd</button><div class="empty"></div>
+      <button data-act="left">Left</button><button data-act="back">Back</button><button data-act="right">Right</button>
+      <div class="empty"></div><button data-act="jump">Jump</button><div class="empty"></div>
+    </div>
+    <div class="pad">
+      <div class="empty"></div><button data-act="look_up">Look Up</button><div class="empty"></div>
+      <button data-act="break">Break</button><button data-act="look_down">Look Dn</button><button data-act="place">Place</button>
+    </div>
+  </div>
+
+<script>
+  const game = new URLSearchParams(location.search).get("game") || "";   // e.g. /?game=cs16
+  let currentUser = null, statusTimer = null;
+  const img = document.getElementById("stream");
+  const statusEl = document.getElementById("status");
+  const healthEl = document.getElementById("health");
+
+  document.getElementById("join-btn").onclick = () => {
+    const u = document.getElementById("user").value.replace(/[^A-Za-z0-9_]/g, "");
+    if (!u) return;
+    currentUser = u;
+    statusEl.textContent = "Connecting...";
+    let url = "/stream?user=" + encodeURIComponent(u) + "&t=" + Date.now();
+    if (game) url += "&game=" + encodeURIComponent(game);
+    img.src = url;
+
+    if (statusTimer) clearInterval(statusTimer);
+    statusTimer = setInterval(async () => {
+      try {
+        const res = await fetch("/status?user=" + encodeURIComponent(currentUser));
+        if (res.ok) {
+          const d = await res.json();
+          healthEl.textContent = "HP: " + d.health;
+          statusEl.textContent = d.status;
+        }
+      } catch {}
+    }, 500);
+  };
+
+  function sendAct(act) {
+    if (!currentUser) return;
+    fetch("/act?user=" + encodeURIComponent(currentUser) + "&act=" + encodeURIComponent(act),
+          { method: "POST" }).catch(() => {});
+  }
+
+  document.querySelectorAll("button[data-act]").forEach(btn => {
+    const act = btn.dataset.act;
+    const start = e => { e.preventDefault(); btn.classList.add("active"); sendAct(act); };
+    const stop  = e => { e.preventDefault(); btn.classList.remove("active"); sendAct("none"); };
+    btn.addEventListener("pointerdown", start);
+    btn.addEventListener("pointerup", stop);
+    btn.addEventListener("pointerleave", stop);
+    btn.addEventListener("pointercancel", stop);
+  });
+</script>
+</body>
+</html>
