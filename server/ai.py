@@ -98,7 +98,12 @@ def _api_error(code, body):
     if code in (400, 403) and "API key" in msg:
         return "The Gemini API key was rejected."
     if code == 429:
+        if "limit: 0" in msg:
+            return (f"Model '{settings.AI_MODEL}' is not available on your Gemini plan (quota is 0). "
+                    "Pick another model in ai.model in config.json, e.g. gemini-3.5-flash-lite.")
         return "Gemini rate limit or quota reached - wait a moment and try again."
+    if code == 503:
+        return f"Model '{settings.AI_MODEL}' is overloaded right now - try again or pick another model."
     if code == 404:
         return f"Model '{settings.AI_MODEL}' not found - check ai.model in config.json."
     return f"Gemini API error {code}: {msg}"
