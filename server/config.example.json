@@ -14,7 +14,7 @@
 
   "ai": {
     "enabled": true,
-    "api_key": "AQ.Ab8RN6Jz8NmrftzWcHDG88zXMsOjsWYMz9IOoNPWQwFMlQRcSw",
+    "api_key": [API_KEY],
     "model": "gemini-4-argon"
   }
 }
