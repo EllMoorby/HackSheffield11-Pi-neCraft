@@ -6,7 +6,6 @@
   and web clients show it with no client-side changes.
 """
 import io
-import json
 import math
 import os
 import random
@@ -17,13 +16,15 @@ import time
 
 from PIL import Image, ImageDraw, ImageFont
 
+import db
+import settings
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 MC_DIR = os.environ.get("QUIZ_MC_DIR", os.path.join(HERE, "..", "game_servers", "minecraft"))
-QUESTIONS_PATH = os.path.join(HERE, "questions.json")
 
 # ---------- tuning ----------
-READ_SECS = 8              # question card shown
-ANSWER_SECS = 10           # countdown to walk into a zone
+READ_SECS = settings.READ_SECS       # question card shown
+ANSWER_SECS = settings.ANSWER_SECS   # countdown to walk into a zone
 ARENA = (0, 150, 0)        # centre x, standing y, centre z (floor blocks are at y-1)
 HALF = 19                  # arena spans centre +/- HALF blocks
 GAP = 2                    # neutral cross: |offset| <= GAP is not a zone
@@ -213,45 +214,83 @@ class Quiz:
         self.lock = threading.RLock()
         self.gen = 0
         self.scores = {}
+        self.set_id = None
+        self.set_name = ""
+        self.questions = []
+        self.db_session = None                  # quiz_sessions.id being recorded
         self.reset()
 
     # ----- host actions -----
-    def load_questions(self):
-        qs = []
-        try:
-            with open(QUESTIONS_PATH, encoding="utf-8") as f:
-                for i, q in enumerate(json.load(f)):
-                    if (isinstance(q.get("answers"), list) and len(q["answers"]) == 4
-                            and isinstance(q.get("correct"), int) and 0 <= q["correct"] < 4
-                            and q.get("question")):
-                        qs.append(q)
-                    else:
-                        print(f"[quiz] question {i + 1} skipped (needs question, 4 answers, correct 0-3)")
-        except (OSError, ValueError) as e:
-            self.error = f"could not read questions.json: {e}"
-        return qs
+    def load_set(self, set_id):
+        """Load a question set and start a new recorded session."""
+        s = db.get_set(set_id)
+        if not s:
+            return False, "Question set not found"
+        if not s["questions"]:
+            return False, "That set has no questions"
+        with self.lock:
+            if self.phase in ("question", "arena", "countdown"):
+                return False, "Wait for the current round to finish"
+            self._close_db_session()
+            self.set_id, self.set_name, self.questions = s["id"], s["name"], s["questions"]
+            self._reset_round_state()
+            self.db_session = db.start_session(self.set_id, self.set_name)
+        return True, ""
+
+    def _close_db_session(self):
+        if self.db_session is not None:
+            try:
+                db.end_session(self.db_session)
+            except Exception as e:
+                print(f"[quiz] could not close session: {e}")
+            self.db_session = None
+
+    def _reset_round_state(self):
+        self.gen += 1
+        self.phase = "idle"       # idle | question | arena | countdown | result | finished
+        self.error = ""
+        self.q_index = -1
+        self.question = None
+        self.layout = [0, 1, 2, 3]   # layout[colour] = answer index
+        self.deadline = 0
+        self.scores = {}
+        for s in self.list_sessions():
+            s.q_result, s.q_region = None, None
 
     def reset(self):
+        """End the recorded session and restart the loaded set from question 1."""
         with self.lock:
-            self.gen += 1
-            self.phase = "idle"       # idle | question | arena | countdown | result | finished
-            self.error = ""
-            self.q_index = -1
-            self.question = None
-            self.layout = [0, 1, 2, 3]   # layout[colour] = answer index
-            self.deadline = 0
-            self.scores = {}
-            self.questions = self.load_questions()
-            for s in self.list_sessions():
-                s.q_result, s.q_region = None, None
+            self._close_db_session()
+            self._reset_round_state()
+            if self.set_id is not None:
+                s = db.get_set(self.set_id)
+                if s and s["questions"]:
+                    self.set_name, self.questions = s["name"], s["questions"]
+                    self.db_session = db.start_session(self.set_id, self.set_name)
+                else:
+                    self.set_id, self.set_name, self.questions = None, "", []
+
+    def unload(self):
+        with self.lock:
+            if self.phase in ("question", "arena", "countdown"):
+                return False, "Wait for the current round to finish"
+            self._close_db_session()
+            self._reset_round_state()
+            self.set_id, self.set_name, self.questions = None, "", []
+        return True, ""
 
     def start_next(self):
         with self.lock:
+            if not self.questions:
+                return False, "Load a question set first"
             if self.phase in ("question", "arena", "countdown"):
                 return False, "A round is already running"
             if self.q_index + 1 >= len(self.questions):
                 self.phase = "finished"
+                self._close_db_session()
                 return False, "No more questions"
+            if self.db_session is None:
+                self.db_session = db.start_session(self.set_id, self.set_name)
             self.q_index += 1
             self.question = self.questions[self.q_index]
             self.layout = [0, 1, 2, 3]
@@ -354,6 +393,7 @@ class Quiz:
 
     def _evaluate(self):
         correct = self.correct_colour()
+        results = []
         for s in self._active():
             try:
                 region = self._region(s.backend.position())
@@ -361,11 +401,22 @@ class Quiz:
                 print(f"[quiz] position failed for {s.username}: {e}")
                 region = None
             s.q_region = region
-            if region == correct:
-                s.q_result = "win"
+            win = region == correct
+            s.q_result = "win" if win else "lose"
+            if win:
                 self.scores[s.key] = self.scores.get(s.key, 0) + 1
-            else:
-                s.q_result = "lose"
+            results.append({"player": s.username,
+                            "zone": COLOURS[region]["name"] if region is not None else None,
+                            "answer_index": self.layout[region] if region is not None else None,
+                            "is_correct": win})
+        try:
+            if self.db_session is not None:
+                db.record_round(self.db_session, self.q_index + 1, self.question, results)
+        except Exception as e:
+            print(f"[quiz] could not save round: {e}")
+            self.error = f"Round played but not saved: {e}"
+        if self.q_index + 1 >= len(self.questions):
+            self._close_db_session()
 
     # ----- state for the host page -----
     def seconds_left(self):
@@ -385,6 +436,7 @@ class Quiz:
             players.append({"name": s.username, "status": s.status, "score": self.scores.get(s.key, 0),
                             "result": s.q_result, "zone": zone})
         return {"phase": self.phase, "seconds_left": self.seconds_left(), "error": self.error,
+                "set_id": self.set_id, "set_name": self.set_name, "recording": self.db_session,
                 "q_index": self.q_index, "total": len(self.questions),
                 "question": q["question"] if q else "", "answers": answers, "players": players}
 
@@ -412,7 +464,7 @@ class Quiz:
             elif phase == "finished":
                 draw_strip(img, f"Finished! Score: {self.scores.get(session.key, 0)}")
             elif phase == "idle":
-                draw_strip(img, "Waiting for host...")
+                draw_strip(img, "Waiting for teacher...")
             else:
                 return jpeg, True
             return self._encode(img), hud

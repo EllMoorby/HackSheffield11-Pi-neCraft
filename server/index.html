@@ -3,103 +3,388 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<title>Pi-neCraft Web</title>
+<title>Pi-neCraft</title>
 <style>
-  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
-  body { margin: 0; background: #0d0d1a; color: #e6e6f0; font-family: system-ui, sans-serif;
-         display: flex; flex-direction: column; align-items: center; padding: 16px; gap: 16px; }
-  #connect-bar { display: flex; gap: 8px; }
-  input { padding: 8px 12px; border-radius: 6px; border: 1px solid #444; background: #1a1a2e;
-          color: #fff; font-size: 16px; width: 160px; }
-  button { padding: 10px 14px; border-radius: 8px; border: none; background: #2b2b48; color: #fff;
-           font-size: 14px; font-weight: 600; cursor: pointer; touch-action: none; }
-  button:active, button.active { background: #5865f2; }
-  #viewport { position: relative; width: 480px; max-width: 95vw; aspect-ratio: 4 / 3; background: #000;
-              border: 2px solid #333; border-radius: 8px; overflow: hidden; }
-  #stream { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; display: block; }
-  #crosshair { position: absolute; top: 50%; left: 50%; width: 16px; height: 16px;
-               transform: translate(-50%, -50%); pointer-events: none; }
-  #crosshair::before, #crosshair::after { content: ""; position: absolute;
-               background: rgba(255,255,255,0.85); box-shadow: 0 0 2px #000; }
-  #crosshair::before { left: 7px; top: 0; width: 2px; height: 16px; }
-  #crosshair::after  { top: 7px; left: 0; height: 2px; width: 16px; }
-  #hud { position: absolute; top: 8px; left: 10px; right: 10px; display: flex;
-         justify-content: space-between; font-weight: bold; text-shadow: 1px 1px 2px #000; pointer-events: none; }
-  #health { color: #ff4d4d; }
-  .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px; max-width: 520px; }
-  .pad { display: grid; grid-template-columns: repeat(3, 72px); grid-auto-rows: 52px; gap: 6px; }
-  .pad button { width: 100%; height: 100%; }
+  :root {
+    --bg: #f4f6f8; --surface: #ffffff; --surface-2: #eef1f4; --border: #d9dee4;
+    --text: #17202a; --muted: #5d6b7a; --accent: #1f7a4d; --accent-strong: #17613c;
+    --accent-soft: #e3f2ea; --danger: #c0392b; --warn: #b7791f; --pressed: #1f7a4d;
+    --shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1419; --surface: #171e26; --surface-2: #1f2832; --border: #2b3642;
+      --text: #e6ebf0; --muted: #93a1b0; --accent: #34a36b; --accent-strong: #48b87e;
+      --accent-soft: #183326; --danger: #e5675a; --warn: #e0a84a; --pressed: #34a36b;
+      --shadow: 0 1px 2px rgba(0,0,0,.4);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { min-height: 100vh; display: flex; flex-direction: column; }
+  header { background: var(--surface); border-bottom: 1px solid var(--border); }
+  .bar { max-width: 960px; margin: 0 auto; padding: 12px 16px; display: flex; align-items: center; gap: 12px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; }
+  .logo { width: 28px; height: 28px; border-radius: 7px; background: var(--accent); display: grid; place-items: center; }
+  .spacer { flex: 1; }
+  main { flex: 1; width: 100%; max-width: 960px; margin: 0 auto; padding: 20px 16px 32px; }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); }
+  .join { max-width: 420px; margin: 40px auto; padding: 28px; }
+  .join h1 { margin: 0 0 4px; font-size: 22px; }
+  .join p { margin: 0 0 20px; color: var(--muted); }
+  label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+  input[type=text] { width: 100%; padding: 10px 12px; font-size: 16px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+  input[type=text]:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .btn { appearance: none; border: 1px solid var(--border); background: var(--surface); color: var(--text);
+    border-radius: 8px; padding: 10px 16px; font: inherit; font-weight: 600; cursor: pointer; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; width: 100%; margin-top: 16px; }
+  .btn.primary:hover { background: var(--accent-strong); }
+  .btn:disabled { opacity: .6; cursor: default; }
+  .error { color: var(--danger); font-size: 13px; min-height: 18px; margin-top: 10px; }
+
+  .play { display: none; gap: 20px; grid-template-columns: minmax(0, 1fr) 300px; align-items: start; }
+  .play.on { display: grid; }
+  @media (max-width: 780px) { .play.on { grid-template-columns: 1fr; } }
+
+  .screen { position: relative; padding: 0; overflow: hidden; background: #000; aspect-ratio: 4 / 3; }
+  canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+  .overlay { position: absolute; inset: 0; display: grid; place-items: center; text-align: center;
+    background: rgba(10,14,18,.72); color: #fff; padding: 20px; }
+  .overlay[hidden] { display: none; }
+  .spinner { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(255,255,255,.25);
+    border-top-color: #fff; animation: spin 0.9s linear infinite; margin: 0 auto 12px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .crosshair { position: absolute; top: 50%; left: 50%; width: 16px; height: 16px; transform: translate(-50%,-50%); pointer-events: none; }
+  .crosshair::before, .crosshair::after { content: ""; position: absolute; background: rgba(255,255,255,.85); box-shadow: 0 0 2px #000; }
+  .crosshair::before { left: 7px; top: 0; width: 2px; height: 16px; }
+  .crosshair::after { top: 7px; left: 0; height: 2px; width: 16px; }
+
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+    font-size: 12px; font-weight: 600; background: var(--surface-2); color: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .pill.live { background: var(--accent-soft); color: var(--accent); }
+  .pill.warn { color: var(--warn); }
+  .pill.bad { color: var(--danger); }
+
+  .side { display: flex; flex-direction: column; gap: 16px; }
+  .stats { padding: 14px 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .stat .k { font-size: 12px; color: var(--muted); }
+  .stat .v { font-size: 20px; font-weight: 700; }
+  .stat .v.small { font-size: 14px; font-weight: 600; }
+  .controls { padding: 16px; }
+  .controls h2 { margin: 0 0 12px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+  .pad:last-child { margin-bottom: 0; }
+  .ctl { height: 56px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+    font: inherit; font-size: 12px; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .ctl svg { width: 20px; height: 20px; }
+  .ctl.active { background: var(--pressed); border-color: var(--pressed); color: #fff; }
+  .ctl:disabled { opacity: .45; cursor: default; }
   .empty { visibility: hidden; }
+  .leave { width: 100%; }
 </style>
 </head>
 <body>
-  <div id="connect-bar">
-    <input id="user" value="" maxlength="16" placeholder="Username">
-    <button id="join-btn">Connect</button>
-  </div>
-
-  <div id="viewport">
-    <img id="stream" alt="Game Stream">
-    <div id="crosshair"></div>
-    <div id="hud"><span id="health">HP: --</span><span id="status">Idle</span></div>
-  </div>
-
-  <div class="controls">
-    <div class="pad">
-      <div class="empty"></div><button data-act="forward">Fwd</button><div class="empty"></div>
-      <button data-act="left">Left</button><button data-act="back">Back</button><button data-act="right">Right</button>
-      <div class="empty"></div><button data-act="jump">Jump</button><div class="empty"></div>
+<header>
+  <div class="bar">
+    <div class="brand">
+      <div class="logo"><svg width="16" height="16" viewBox="0 0 16 16" fill="#fff"><path d="M8 1 3 7h3l-3 4h4v4h2v-4h4l-3-4h3z"/></svg></div>
+      Pi-neCraft
     </div>
-    <div class="pad">
-      <div class="empty"></div><button data-act="look_up">Look Up</button><div class="empty"></div>
-      <button data-act="break">Break</button><button data-act="look_down">Look Dn</button><button data-act="place">Place</button>
-    </div>
+    <div class="spacer"></div>
+    <span id="conn" class="pill"><span class="dot"></span><span id="conn-text">Not connected</span></span>
   </div>
+</header>
+
+<main>
+  <section id="join" class="card join">
+    <h1>Join the game</h1>
+    <p>Enter the name your teacher gave you.</p>
+    <form id="join-form" autocomplete="off">
+      <label for="user">Player name</label>
+      <input id="user" type="text" maxlength="16" placeholder="e.g. alex_7" autocapitalize="off" spellcheck="false">
+      <div class="hint">Letters, numbers and underscores, up to 16 characters.</div>
+      <button class="btn primary" id="join-btn" type="submit">Connect</button>
+      <div class="error" id="join-err"></div>
+    </form>
+  </section>
+
+  <section id="play" class="play">
+    <div class="card screen">
+      <canvas id="screen" width="160" height="120"></canvas>
+      <div class="crosshair"></div>
+      <div class="overlay" id="overlay"><div><div class="spinner"></div><div id="overlay-text">Connecting...</div></div></div>
+    </div>
+
+    <div class="side">
+      <div class="card stats">
+        <div class="stat"><div class="k">Player</div><div class="v small" id="s-name">-</div></div>
+        <div class="stat"><div class="k">Score</div><div class="v" id="s-score">0</div></div>
+        <div class="stat"><div class="k">Health</div><div class="v" id="s-health">-</div></div>
+        <div class="stat"><div class="k">Status</div><div class="v small" id="s-status">-</div></div>
+      </div>
+
+      <div class="card controls">
+        <h2>Move</h2>
+        <div class="pad">
+          <div class="empty"></div>
+          <button class="ctl" data-act="forward" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>Forward</button>
+          <div class="empty"></div>
+          <button class="ctl" data-act="left" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/></svg>Turn left</button>
+          <button class="ctl" data-act="back" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>Back</button>
+          <button class="ctl" data-act="right" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5"/></svg>Turn right</button>
+          <div class="empty"></div>
+          <button class="ctl" data-act="jump" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 11l5-5 5 5M7 18l5-5 5 5"/></svg>Jump</button>
+          <div class="empty"></div>
+        </div>
+        <h2>Look &amp; build</h2>
+        <div class="pad">
+          <div class="empty"></div>
+          <button class="ctl" data-act="look_up" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>Look up</button>
+          <div class="empty"></div>
+          <button class="ctl" data-act="break" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4l6 6M4 20l9-9M12 6l6 6-2 2-6-6z"/></svg>Break</button>
+          <button class="ctl" data-act="look_down" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>Look down</button>
+          <button class="ctl" data-act="place" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 8v8M8 12h8"/></svg>Place</button>
+        </div>
+      </div>
+
+      <button class="btn leave" id="leave" type="button">Leave game</button>
+    </div>
+  </section>
+</main>
 
 <script>
-  const game = new URLSearchParams(location.search).get("game") || "";   // e.g. /?game=cs16
-  let currentUser = null, statusTimer = null;
-  const img = document.getElementById("stream");
-  const statusEl = document.getElementById("status");
-  const healthEl = document.getElementById("health");
+(() => {
+  "use strict";
+  // Controls are on-screen buttons only: there are deliberately no keyboard bindings.
+  const game = new URLSearchParams(location.search).get("game") || "";
+  const $ = id => document.getElementById(id);
+  const canvas = $("screen"), ctx = canvas.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
 
-  document.getElementById("join-btn").onclick = () => {
-    const u = document.getElementById("user").value.replace(/[^A-Za-z0-9_]/g, "");
-    if (!u) return;
-    currentUser = u;
-    statusEl.textContent = "Connecting...";
-    let url = "/stream?user=" + encodeURIComponent(u) + "&t=" + Date.now();
-    if (game) url += "&game=" + encodeURIComponent(game);
-    img.src = url;
+  const STALL_MS = 6000;        // no frame for this long after streaming started -> reconnect
+  const CONNECT_MS = 180000;    // bot start-up can take a while (spawn, chunks, viewer)
+  const SILENT_MS = 15000;      // no bytes at all (not even heartbeats) -> reconnect
 
-    if (statusTimer) clearInterval(statusTimer);
-    statusTimer = setInterval(async () => {
-      try {
-        const res = await fetch("/status?user=" + encodeURIComponent(currentUser));
-        if (res.ok) {
-          const d = await res.json();
-          healthEl.textContent = "HP: " + d.health;
-          statusEl.textContent = d.status;
-        }
-      } catch {}
-    }, 500);
-  };
+  let user = null, running = false, abortCtl = null, statusTimer = null, resendTimer = null;
+  let heldAct = "none", gotFrame = false, retries = 0;
 
-  function sendAct(act) {
-    if (!currentUser) return;
-    fetch("/act?user=" + encodeURIComponent(currentUser) + "&act=" + encodeURIComponent(act),
-          { method: "POST" }).catch(() => {});
+  function setConn(kind, text) {
+    $("conn").className = "pill " + kind;
+    $("conn-text").textContent = text;
+  }
+  function overlay(text) {
+    if (text) { $("overlay-text").textContent = text; $("overlay").hidden = false; }
+    else $("overlay").hidden = true;
+  }
+  function setControls(enabled) {
+    document.querySelectorAll(".ctl").forEach(b => b.disabled = !enabled);
   }
 
-  document.querySelectorAll("button[data-act]").forEach(btn => {
-    const act = btn.dataset.act;
-    const start = e => { e.preventDefault(); btn.classList.add("active"); sendAct(act); };
-    const stop  = e => { e.preventDefault(); btn.classList.remove("active"); sendAct("none"); };
-    btn.addEventListener("pointerdown", start);
-    btn.addEventListener("pointerup", stop);
-    btn.addEventListener("pointerleave", stop);
-    btn.addEventListener("pointercancel", stop);
+  // ---------- join / leave ----------
+  try { $("user").value = localStorage.getItem("pinecraft.user") || ""; } catch {}
+
+  $("join-form").addEventListener("submit", e => {
+    e.preventDefault();
+    const u = $("user").value.replace(/[^A-Za-z0-9_]/g, "").slice(0, 16);
+    if (!u) { $("join-err").textContent = "Please enter a name."; return; }
+    $("join-err").textContent = "";
+    try { localStorage.setItem("pinecraft.user", u); } catch {}
+    user = u;
+    $("s-name").textContent = u;
+    $("join").style.display = "none";
+    $("play").classList.add("on");
+    start();
   });
+
+  $("leave").addEventListener("click", () => {
+    stop();
+    $("play").classList.remove("on");
+    $("join").style.display = "";
+    setConn("", "Not connected");
+  });
+
+  function start() {
+    running = true; retries = 0;
+    streamLoop();
+    clearInterval(statusTimer);
+    statusTimer = setInterval(pollStatus, 1000);
+    pollStatus();
+    clearInterval(resendTimer);
+    // Re-send a held button regularly so a lost request or a reconnect can't leave it stuck.
+    resendTimer = setInterval(() => { if (heldAct !== "none") sendAct(heldAct); }, 1000);
+  }
+
+  function stop() {
+    running = false;
+    releaseAll();
+    clearInterval(statusTimer); clearInterval(resendTimer);
+    if (abortCtl) abortCtl.abort();
+  }
+
+  // ---------- stream (MJPEG read with fetch so stalls can be detected) ----------
+  const enc = new TextEncoder();
+  const BOUNDARY = enc.encode("--frame");
+  const HDR_END = enc.encode("\r\n\r\n");
+
+  function indexOf(buf, pat, from) {
+    outer: for (let i = from || 0; i <= buf.length - pat.length; i++) {
+      for (let j = 0; j < pat.length; j++) if (buf[i + j] !== pat[j]) continue outer;
+      return i;
+    }
+    return -1;
+  }
+
+  async function streamLoop() {
+    while (running) {
+      abortCtl = new AbortController();
+      const ctl = abortCtl;
+      gotFrame = false;
+      let lastByte = Date.now(), lastFrame = Date.now(), opened = Date.now();
+      setConn("warn", retries ? "Reconnecting..." : "Connecting...");
+      overlay(retries ? "Connection lost - reconnecting..." : "Starting your player... this can take a minute.");
+
+      const watchdog = setInterval(() => {
+        const now = Date.now();
+        if (gotFrame && now - lastFrame > STALL_MS) ctl.abort();
+        else if (!gotFrame && now - opened > CONNECT_MS) ctl.abort();
+        else if (now - lastByte > SILENT_MS) ctl.abort();
+      }, 1000);
+
+      try {
+        let url = "/stream?user=" + encodeURIComponent(user) + "&t=" + Date.now();
+        if (game) url += "&game=" + encodeURIComponent(game);
+        const res = await fetch(url, { signal: ctl.signal, cache: "no-store" });
+        if (res.status === 409 || res.status === 400) {
+          const msg = (await res.text()).match(/<p>Message: (.*?)\.<\/p>/);
+          fatal(msg ? msg[1] : "Could not join (" + res.status + ")");
+          return;
+        }
+        if (!res.ok || !res.body) throw new Error("HTTP " + res.status);
+        const reader = res.body.getReader();
+        let buf = new Uint8Array(0);
+
+        while (running) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          lastByte = Date.now();
+          const merged = new Uint8Array(buf.length + value.length);
+          merged.set(buf); merged.set(value, buf.length); buf = merged;
+
+          for (;;) {
+            const b = indexOf(buf, BOUNDARY, 0);
+            if (b < 0) { if (buf.length > 64) buf = buf.slice(buf.length - 16); break; }
+            const h = indexOf(buf, HDR_END, b);
+            if (h < 0) break;
+            const headers = new TextDecoder().decode(buf.subarray(b, h));
+            const m = headers.match(/Content-Length:\s*(\d+)/i);
+            const start = h + HDR_END.length;
+            if (!m) { buf = buf.slice(start); continue; }
+            const len = parseInt(m[1], 10);
+            if (buf.length < start + len) break;
+            const jpeg = buf.slice(start, start + len);
+            buf = buf.slice(start + len);
+            lastFrame = Date.now();
+            draw(jpeg);
+          }
+        }
+      } catch (e) {
+        // aborted by the watchdog or a network error: fall through and retry
+      } finally {
+        clearInterval(watchdog);
+      }
+      if (!running) break;
+      retries++;
+      setControls(false);
+      await new Promise(r => setTimeout(r, Math.min(5000, 500 * retries)));
+    }
+  }
+
+  let drawing = false;
+  async function draw(jpeg) {
+    if (drawing) return;            // drop a frame rather than queue up behind a slow decode
+    drawing = true;
+    try {
+      const bmp = await createImageBitmap(new Blob([jpeg], { type: "image/jpeg" }));
+      if (canvas.width !== bmp.width || canvas.height !== bmp.height) {
+        canvas.width = bmp.width; canvas.height = bmp.height; ctx.imageSmoothingEnabled = false;
+      }
+      ctx.drawImage(bmp, 0, 0);
+      bmp.close && bmp.close();
+      if (!gotFrame) {
+        gotFrame = true; retries = 0;
+        overlay(null); setConn("live", "Live"); setControls(true);
+        if (heldAct !== "none") sendAct(heldAct);
+      }
+    } catch (e) {
+      // corrupt frame: skip it
+    } finally {
+      drawing = false;
+    }
+  }
+
+  function fatal(msg) {
+    running = false;
+    clearInterval(statusTimer); clearInterval(resendTimer);
+    setConn("bad", "Disconnected");
+    overlay(msg);
+    $("overlay").querySelector(".spinner").style.display = "none";
+  }
+
+  async function pollStatus() {
+    if (!user) return;
+    try {
+      const r = await fetch("/status?user=" + encodeURIComponent(user), { cache: "no-store" });
+      if (!r.ok) return;
+      const d = await r.json();
+      if (d.name) $("s-name").textContent = d.name;
+      $("s-health").textContent = d.health == null ? "-" : d.health + " / 20";
+      $("s-status").textContent = d.status;
+      if (d.score != null) $("s-score").textContent = d.score;
+    } catch {}
+  }
+
+  // ---------- controls ----------
+  function sendAct(act) {
+    if (!user) return;
+    fetch("/act?user=" + encodeURIComponent(user) + "&act=" + encodeURIComponent(act),
+          { method: "POST", keepalive: true }).catch(() => {});
+  }
+
+  let activeBtn = null;
+  function press(btn) {
+    if (btn.disabled) return;
+    if (activeBtn && activeBtn !== btn) activeBtn.classList.remove("active");
+    activeBtn = btn;
+    btn.classList.add("active");
+    heldAct = btn.dataset.act;
+    sendAct(heldAct);
+  }
+  function release(btn) {
+    if (activeBtn !== btn) return;
+    btn.classList.remove("active");
+    activeBtn = null;
+    heldAct = "none";
+    sendAct("none");
+  }
+  function releaseAll() { if (activeBtn) release(activeBtn); }
+
+  document.querySelectorAll(".ctl").forEach(btn => {
+    btn.addEventListener("pointerdown", e => { e.preventDefault(); press(btn); });
+    ["pointerup", "pointerleave", "pointercancel"].forEach(ev =>
+      btn.addEventListener(ev, e => { e.preventDefault(); release(btn); }));
+    btn.addEventListener("contextmenu", e => e.preventDefault());
+    btn.addEventListener("keydown", e => e.preventDefault());   // no keyboard activation
+  });
+  window.addEventListener("blur", releaseAll);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) releaseAll(); });
+  setControls(false);
+})();
 </script>
 </body>
 </html>
