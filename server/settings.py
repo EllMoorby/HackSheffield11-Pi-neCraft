@@ -36,6 +36,8 @@ DB_PATH = os.environ.get("PINECRAFT_DB", _cfg.get("database", "pinecraft.db"))
 if not os.path.isabs(DB_PATH):
     DB_PATH = os.path.join(HERE, DB_PATH)
 
+READ_SECS_RANGE = (3, 120)      # question card on screen
+ANSWER_SECS_RANGE = (3, 300)    # countdown to walk into a zone
 READ_SECS = int(_quiz.get("read_seconds", 8))
 ANSWER_SECS = int(_quiz.get("answer_seconds", 10))
 RECONNECT_GRACE = float(_stream.get("reconnect_grace_seconds", 30))
@@ -48,3 +50,18 @@ if not TEACHER_PASSWORD:
     raise SystemExit("[config] teacher_password is empty in config.json")
 if TEACHER_PASSWORD == DEFAULT_PASSWORD:
     print("[config] WARNING: teacher_password is still the default - change it in config.json")
+
+
+def save_quiz_timings(read_secs, answer_secs):
+    """Write the quiz timings back to config.json (other settings are kept)."""
+    try:
+        with open(CONFIG_PATH, encoding="utf-8") as f:
+            cfg = json.load(f)
+    except (OSError, ValueError):
+        cfg = dict(_cfg)
+    cfg.setdefault("quiz", {}).update({"read_seconds": read_secs, "answer_seconds": answer_secs})
+    tmp = CONFIG_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2)
+        f.write("\n")
+    os.replace(tmp, CONFIG_PATH)

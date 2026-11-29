@@ -525,6 +525,10 @@ class WebHandler(BaseHTTPRequestHandler):
                 ok, err = quiz.load_set(int(body.get("set_id", 0)))
             elif path == "/api/quiz/unload":
                 ok, err = quiz.unload()
+            elif path == "/api/quiz/timings":
+                ok, err = quiz.set_timings(body.get("read_seconds"), body.get("answer_seconds"))
+                if ok:      # err here is only a "could not save" warning
+                    return self._json({"ok": True, "warning": err})
             elif path == "/api/sets":
                 sid = db.create_set(body.get("name"), body.get("description", ""), body.get("questions", []))
                 return self._json({"ok": True, "id": sid})

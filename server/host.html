@@ -190,6 +190,24 @@
         </div>
 
         <div class="card">
+          <div class="head"><h2>Round timing</h2></div>
+          <form class="pad" id="timing-form">
+            <div class="row" style="align-items:flex-end">
+              <div style="flex:1;min-width:130px">
+                <label class="f" for="t-read">Reading time (seconds)</label>
+                <input id="t-read" type="number" min="3" max="120" step="1" required>
+              </div>
+              <div style="flex:1;min-width:130px">
+                <label class="f" for="t-answer">Answer time (seconds)</label>
+                <input id="t-answer" type="number" min="3" max="300" step="1" required>
+              </div>
+              <button class="btn" id="t-save" type="submit" disabled>Save</button>
+            </div>
+            <div class="muted small" style="margin-top:8px">Reading time is how long the question card is shown; answer time is the countdown to walk into a zone. Changes apply from the next question.</div>
+          </form>
+        </div>
+
+        <div class="card">
           <div class="head">
             <div>
               <h2 id="phase-title">No set loaded</h2>
@@ -464,10 +482,34 @@
     if (confirm("Unload this set? Results so far stay saved.")) liveAction("/api/quiz/unload", undefined, "Set unloaded");
   });
 
+  // round timing: inputs are filled from the server until the teacher edits them
+  const timing = { dirty: false };
+  function timingDirty() {
+    timing.dirty = true;
+    $("t-save").disabled = false;
+  }
+  $("t-read").addEventListener("input", timingDirty);
+  $("t-answer").addEventListener("input", timingDirty);
+  $("timing-form").addEventListener("submit", async e => {
+    e.preventDefault();
+    const body = { read_seconds: parseInt($("t-read").value, 10), answer_seconds: parseInt($("t-answer").value, 10) };
+    $("t-save").disabled = true;
+    try {
+      const d = await api("POST", "/api/quiz/timings", body);
+      timing.dirty = false;
+      toast(d.warning || "Timing saved - applies from the next question");
+      pollLive();
+    } catch (err) { toast(err.message); $("t-save").disabled = false; }
+  });
+
   async function pollLive() {
     let s;
     try { s = await api("GET", "/api/quiz/state"); } catch (e) { return; }
     liveState = s;
+    if (!timing.dirty) {
+      $("t-read").value = s.read_seconds;
+      $("t-answer").value = s.answer_seconds;
+    }
     const loaded = s.set_id != null;
     const running = ["question", "arena", "countdown"].includes(s.phase);
     $("live-loaded").textContent = loaded ? `Loaded: ${s.set_name} - ${s.total} questions` : "No set loaded.";

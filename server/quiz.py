@@ -23,8 +23,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 MC_DIR = os.environ.get("QUIZ_MC_DIR", os.path.join(HERE, "..", "game_servers", "minecraft"))
 
 # ---------- tuning ----------
-READ_SECS = settings.READ_SECS       # question card shown
-ANSWER_SECS = settings.ANSWER_SECS   # countdown to walk into a zone
 ARENA = (0, 150, 0)        # centre x, standing y, centre z (floor blocks are at y-1)
 HALF = 19                  # arena spans centre +/- HALF blocks
 GAP = 2                    # neutral cross: |offset| <= GAP is not a zone
@@ -276,7 +274,27 @@ class Quiz:
         self.set_name = ""
         self.questions = []
         self.db_session = None                  # quiz_sessions.id being recorded
+        self.read_secs = settings.READ_SECS       # question card shown
+        self.answer_secs = settings.ANSWER_SECS   # countdown to walk into a zone
         self.reset()
+
+    def set_timings(self, read_secs, answer_secs):
+        """Change the round timings (used from the next question) and save them."""
+        try:
+            read_secs, answer_secs = int(read_secs), int(answer_secs)
+        except (TypeError, ValueError):
+            return False, "Timings must be whole numbers of seconds"
+        for name, v, (lo, hi) in (("Reading time", read_secs, settings.READ_SECS_RANGE),
+                                  ("Answer time", answer_secs, settings.ANSWER_SECS_RANGE)):
+            if not lo <= v <= hi:
+                return False, f"{name} must be between {lo} and {hi} seconds"
+        with self.lock:
+            self.read_secs, self.answer_secs = read_secs, answer_secs
+        try:
+            settings.save_quiz_timings(read_secs, answer_secs)
+        except OSError as e:
+            return True, f"Applied, but could not save to config.json: {e}"
+        return True, ""
 
     # ----- host actions -----
     def load_set(self, set_id):
@@ -359,8 +377,9 @@ class Quiz:
             for s in self.list_sessions():
                 s.q_result, s.q_region = None, None
             self.phase = "question"
-            self.deadline = time.time() + READ_SECS
-        threading.Thread(target=self._round, args=(gen,), daemon=True).start()
+            read_secs, answer_secs = self.read_secs, self.answer_secs   # fixed for this round
+            self.deadline = time.time() + read_secs
+        threading.Thread(target=self._round, args=(gen, read_secs, answer_secs), daemon=True).start()
         return True, ""
 
     def rebuild_arena(self):
@@ -380,18 +399,18 @@ class Quiz:
             time.sleep(0.1)
         return gen == self.gen
 
-    def _round(self, gen):
+    def _round(self, gen, read_secs, answer_secs):
         try:
-            if not self._wait(gen, READ_SECS):
+            if not self._wait(gen, read_secs):
                 return
             self.phase = "arena"
             self._build_arena()
             self._teleport_all()
             if gen != self.gen:
                 return
-            self.deadline = time.time() + ANSWER_SECS
+            self.deadline = time.time() + answer_secs
             self.phase = "countdown"
-            if not self._wait(gen, ANSWER_SECS):
+            if not self._wait(gen, answer_secs):
                 return
             self._evaluate()
             self.phase = "result"
@@ -496,7 +515,8 @@ class Quiz:
         return {"phase": self.phase, "seconds_left": self.seconds_left(), "error": self.error,
                 "set_id": self.set_id, "set_name": self.set_name, "recording": self.db_session,
                 "q_index": self.q_index, "total": len(self.questions),
-                "question": q["question"] if q else "", "answers": answers, "players": players}
+                "question": q["question"] if q else "", "answers": answers, "players": players,
+                "read_seconds": self.read_secs, "answer_seconds": self.answer_secs}
 
     # ----- frame overlay (called for every streamed frame) -----
     def filter_frame(self, session, jpeg):
