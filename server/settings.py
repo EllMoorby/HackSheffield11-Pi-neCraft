@@ -39,7 +39,7 @@ if not os.path.isabs(DB_PATH):
 READ_SECS_RANGE = (3, 120)      # question card on screen
 ANSWER_SECS_RANGE = (3, 300)    # countdown to walk into a zone
 READ_SECS = int(_quiz.get("read_seconds", 8))
-ANSWER_SECS = int(_quiz.get("answer_seconds", 10))
+ANSWER_SECS = int(_quiz.get("answer_seconds", 20))
 RECONNECT_GRACE = float(_stream.get("reconnect_grace_seconds", 30))
 
 AI_ENABLED = bool(_ai.get("enabled", True))
