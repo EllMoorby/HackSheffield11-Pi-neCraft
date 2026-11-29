@@ -9,6 +9,20 @@ NO_DATA_S = 90
 
 SW, SH = 160, 120         # must match server/main.py
 
+# ---------- screen ----------
+# "pack"  = Pico Display Pack, 1.14" 240x135 (this board)
+# "pack2" = Pico Display Pack 2.0, 320x240
+DISPLAY = "pack"
+# The SW x SH frame is scaled by DISPLAY_SCALE (nearest neighbour), centred on
+# the screen, then shifted by OFFSET_X / OFFSET_Y pixels (+x right, +y down).
+# Parts pushed off the screen are clipped.
+#   1.125 -> 180x135, fills the screen height (whole frame visible)
+#   1.0   -> 160x120, pixel-exact but smaller
+#   1.5   -> 240x180, fills the width but crops top/bottom
+DISPLAY_SCALE = 1.125
+OFFSET_X = 0
+OFFSET_Y = 0
+
 PIN_A, PIN_B, PIN_X, PIN_Y = 12, 13, 14, 15
 HOLD_MS = 60
 

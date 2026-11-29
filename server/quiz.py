@@ -30,6 +30,16 @@ HALF = 19                  # arena spans centre +/- HALF blocks
 GAP = 2                    # neutral cross: |offset| <= GAP is not a zone
 SW, SH = 160, 120          # frame size (matches main.py)
 
+# ---------- overlay layout (tune for the Pico screen) ----------
+# Quiz text, timer and bars are drawn inside the safe area: the frame minus these
+# margins in frame pixels (left, top, right, bottom). If an edge is cut off on
+# the screen, raise that margin; uneven margins shift everything sideways/up/down.
+QUIZ_MARGIN = (4, 3, 4, 3)
+# Multiplies every font size, bar and box. >1 = bigger text, less fits.
+QUIZ_TEXT_SCALE = 1.0
+# A long question shrinks to this font size before it gets cut off with "...".
+QUIZ_MIN_FONT = 8
+
 # index = zone colour. QUAD gives the (x sign, z sign) of each zone.
 COLOURS = [
     {"name": "RED",    "block": "red_concrete",    "rgb": (220, 50, 50),  "hex": "#dc3232"},
@@ -163,47 +173,95 @@ def center_text(d, cx, cy, text, f, fill):
     d.text((cx - (bb[2] - bb[0]) / 2 - bb[0], cy - (bb[3] - bb[1]) / 2 - bb[1]), text, font=f, fill=fill)
 
 
+def px(n):
+    """Scale a base size (in pixels at QUIZ_TEXT_SCALE = 1) by QUIZ_TEXT_SCALE."""
+    return max(1, round(n * QUIZ_TEXT_SCALE))
+
+
+def safe_area():
+    """(left, top, right, bottom) of the area the overlay is drawn in; right/bottom exclusive."""
+    l, t, r, b = QUIZ_MARGIN
+    return l, t, SW - r, SH - b
+
+
+def wrap_to_fit(d, text, width, height):
+    """Wrap text into width x height, shrinking the font down to QUIZ_MIN_FONT
+    before truncating. Returns (lines, font, line_height)."""
+    size = px(11)
+    while True:
+        f, lh = font(size), size + 1
+        max_lines = max(1, height // lh)
+        lines = wrap(d, text, f, width, 99)
+        if len(lines) <= max_lines:
+            return lines, f, lh
+        if size <= QUIZ_MIN_FONT:
+            return wrap(d, text, f, width, max_lines), f, lh
+        size -= 1
+
+
 def draw_card(q, layout, label):
     img = Image.new("RGB", (SW, SH), (12, 12, 28))
     d = ImageDraw.Draw(img)
-    d.text((4, 2), label, font=font(9), fill=(160, 160, 200))
-    y = 14
-    for line in wrap(d, q["question"], font(11), SW - 8, 4):
-        d.text((4, y), line, font=font(11), fill=(255, 255, 255))
-        y += 12
-    y = 66
+    l, t, r, b = safe_area()
+    lf = font(px(9))
+    d.text((l, t), fit(d, label, lf, r - l), font=lf, fill=(160, 160, 200))
+    # four answers anchored to the bottom of the safe area
+    row, sq = px(13), px(10)
+    ay = b - 4 * row
+    af = font(px(9))
     for c in range(4):
-        d.rectangle((4, y, 14, y + 10), fill=COLOURS[c]["rgb"])
-        d.text((18, y - 1), fit(d, q["answers"][layout[c]], font(9), SW - 22), font=font(9), fill=(240, 240, 240))
-        y += 13
+        y = ay + c * row
+        d.rectangle((l, y, l + sq, y + sq), fill=COLOURS[c]["rgb"])
+        tx = l + sq + 4
+        d.text((tx, y - 1), fit(d, q["answers"][layout[c]], af, r - tx), font=af, fill=(240, 240, 240))
+    # the question fills the space between the label and the answers
+    qy = t + px(9) + 3
+    lines, qf, lh = wrap_to_fit(d, q["question"], r - l, ay - 2 - qy)
+    for line in lines:
+        d.text((l, qy), line, font=qf, fill=(255, 255, 255))
+        qy += lh
     return img
 
 
 def draw_countdown(img, secs, q, layout):
     d = ImageDraw.Draw(img)
-    d.rectangle((128, 2, 157, 24), fill=(0, 0, 0))
-    center_text(d, 142, 13, str(secs), font(18), (255, 255, 255))
+    l, t, r, b = safe_area()
+    # timer box, top-right
+    bw, bh = px(30), px(23)
+    d.rectangle((r - bw, t, r - 1, t + bh - 1), fill=(0, 0, 0))
+    center_text(d, r - bw / 2, t + bh / 2, str(secs), font(px(18)), (255, 255, 255))
+    # 2x2 answer bars along the bottom
+    half, rh, sq = (r - l) // 2, px(14), px(8)
+    af = font(px(9))
     for c in range(4):
-        x, y = (c % 2) * 80, 92 + (c // 2) * 14
-        d.rectangle((x, y, x + 79, y + 13), fill=(0, 0, 0))
-        d.rectangle((x + 1, y + 1, x + 8, y + 12), fill=COLOURS[c]["rgb"])
-        d.text((x + 11, y + 1), fit(d, q["answers"][layout[c]], font(9), 66), font=font(9), fill=(255, 255, 255))
+        x, y = l + (c % 2) * half, b - (2 - c // 2) * rh
+        d.rectangle((x, y, x + half - 1, y + rh - 1), fill=(0, 0, 0))
+        d.rectangle((x + 1, y + 1, x + sq, y + rh - 2), fill=COLOURS[c]["rgb"])
+        tx = x + sq + 3
+        d.text((tx, y + 1), fit(d, q["answers"][layout[c]], af, x + half - 2 - tx), font=af,
+               fill=(255, 255, 255))
 
 
 def draw_result(img, win, region, answer_text, score):
     d = ImageDraw.Draw(img)
-    d.rectangle((0, 32, 159, 78), fill=(30, 170, 60) if win else (190, 40, 40))
+    l, t, r, b = safe_area()
+    cx = (l + r) / 2
+    bh = px(46)
+    top = (t + b - px(14)) / 2 - bh / 2     # centred in the space above the score strip
+    d.rectangle((l, top, r - 1, top + bh), fill=(30, 170, 60) if win else (190, 40, 40))
     title = "WINNER!" if win else ("WRONG" if region is not None else "NO ZONE")
-    center_text(d, 80, 49, title, font(20), (255, 255, 255))
-    center_text(d, 80, 69, fit(d, "Answer: " + answer_text, font(9), 154), font(9), (255, 255, 255))
-    d.rectangle((0, 106, 159, 119), fill=(0, 0, 0))
-    center_text(d, 80, 113, f"Score: {score}", font(10), (255, 255, 255))
+    center_text(d, cx, top + bh * 0.37, title, font(px(20)), (255, 255, 255))
+    sf = font(px(9))
+    center_text(d, cx, top + bh * 0.8, fit(d, "Answer: " + answer_text, sf, r - l - 4), sf, (255, 255, 255))
+    draw_strip(img, f"Score: {score}")
 
 
 def draw_strip(img, text):
     d = ImageDraw.Draw(img)
-    d.rectangle((0, 106, 159, 119), fill=(0, 0, 0))
-    center_text(d, 80, 113, text, font(10), (255, 255, 255))
+    l, t, r, b = safe_area()
+    h, f = px(14), font(px(10))
+    d.rectangle((l, b - h, r - 1, b - 1), fill=(0, 0, 0))
+    center_text(d, (l + r) / 2, b - h / 2, fit(d, text, f, r - l - 4), f, (255, 255, 255))
 
 
 # ---------- quiz ----------

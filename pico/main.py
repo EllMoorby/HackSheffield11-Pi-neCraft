@@ -1,49 +1,73 @@
 import gc, time, socket, network, binascii, micropython
+from array import array
 from machine import Pin
-from picographics import PicoGraphics, DISPLAY_PICO_DISPLAY_2, PEN_RGB565
+from picographics import PicoGraphics, DISPLAY_PICO_DISPLAY, DISPLAY_PICO_DISPLAY_2, PEN_RGB565
 import config
 
 gc.collect()
 
 # ---------- display ----------
-display = PicoGraphics(display=DISPLAY_PICO_DISPLAY_2, pen_type=PEN_RGB565)
+DRIVERS = {"pack": DISPLAY_PICO_DISPLAY, "pack2": DISPLAY_PICO_DISPLAY_2}
+display = PicoGraphics(display=DRIVERS[config.DISPLAY], pen_type=PEN_RGB565)
 W, H = display.get_bounds()
 fb = memoryview(display)
 BG = display.create_pen(10, 10, 25)
 FG = display.create_pen(230, 230, 240)
 RED = display.create_pen(255, 0, 0)
+BLACK = display.create_pen(0, 0, 0)
 
 rx = bytearray(config.SW * config.SH * 2)
 rxv = memoryview(rx)
 
 
+def make_layout():
+    """Where the frame lands on screen: scaled by DISPLAY_SCALE, centred,
+    shifted by OFFSET_X/Y and clipped to the screen.
+    Returns (maps, params, (x0, y0, x1, y1)) for blit() and the HUD."""
+    ow = int(config.SW * config.DISPLAY_SCALE + 0.5)
+    oh = int(config.SH * config.DISPLAY_SCALE + 0.5)
+    ox = (W - ow) // 2 + config.OFFSET_X
+    oy = (H - oh) // 2 + config.OFFSET_Y
+    x0, x1 = max(0, ox), min(W, ox + ow)
+    y0, y1 = max(0, oy), min(H, oy + oh)
+    x1, y1 = max(x0, x1), max(y0, y1)
+    # maps = source column for each visible screen column, then source row for each visible row
+    maps = array("H", [(x - ox) * config.SW // ow for x in range(x0, x1)] +
+                      [(y - oy) * config.SH // oh for y in range(y0, y1)])
+    params = array("i", [config.SW, x1 - x0, y1 - y0, y0 * W + x0, W])
+    return maps, params, (x0, y0, x1, y1)
+
+
+MAPS, PARAMS, RECT = make_layout()
+
+
 @micropython.viper
-def upscale(src: ptr16, dst: ptr16):
-    for y in range(120):
-        s = y * 160
-        d0 = (y * 2) * 320
-        d1 = d0 + 320
-        for x in range(160):
-            p = src[s + x]
-            i = x * 2
-            dst[d0 + i] = p
-            dst[d0 + i + 1] = p
-            dst[d1 + i] = p
-            dst[d1 + i + 1] = p
+def blit(src: ptr16, dst: ptr16, maps: ptr16, p: ptr32):
+    sw = p[0]
+    ow = p[1]
+    oh = p[2]
+    base = p[3]
+    dw = p[4]
+    for y in range(oh):
+        s = maps[ow + y] * sw
+        d = base + y * dw
+        for x in range(ow):
+            dst[d + x] = src[s + maps[x]]
 
 
 def status(msg):
     display.set_pen(BG)
     display.clear()
     display.set_pen(FG)
-    display.text(msg, 10, 10, 300, scale=2)
+    display.text(msg, 4, 4, W - 8, scale=2)
     display.update()
     print(msg)
 
 
 def draw_hud(health, fps):
-    # crosshair
-    cx, cy, size, gap = W // 2, H // 2, 7, 2
+    x0, y0, x1, y1 = RECT
+    # crosshair at the centre of the picture
+    cx, cy, size, gap = (x0 + x1) // 2, (y0 + y1) // 2, 7, 2
     display.set_pen(BG)
     display.line(cx - size - 1, cy, cx - gap + 1, cy)
     display.line(cx + gap - 1, cy, cx + size + 1, cy)
@@ -54,16 +78,21 @@ def draw_hud(health, fps):
     display.line(cx + gap, cy, cx + size, cy)
     display.line(cx, cy - size, cx, cy - gap)
     display.line(cx, cy + gap, cx, cy + size)
-    # health
+    # health (top-left; the quiz timer sits top-right and answers at the bottom)
+    hs = str(health)
+    hw = display.measure_text(hs, 2)
+    display.set_pen(BLACK)
+    display.rectangle(x0 + 1, y0 + 1, hw + 4, 18)
     display.set_pen(RED)
-    display.text(str(health), 60, 60, 40, scale=2)
-    # fps
-    s = str(fps)
-    w = display.measure_text(s, 2)
-    display.set_pen(BG)
-    display.rectangle(W - w - 6, 2, w + 4, 20)
+    display.text(hs, x0 + 3, y0 + 3, hw + 4, scale=2)
+    # fps, small, next to health
+    fs = str(fps)
+    fw = display.measure_text(fs, 1)
+    fx = x0 + hw + 8
+    display.set_pen(BLACK)
+    display.rectangle(fx, y0 + 1, fw + 4, 10)
     display.set_pen(FG)
-    display.text(s, 30, 30, w + 4, scale=2)
+    display.text(fs, fx + 2, y0 + 2, fw + 4, scale=1)
 
 
 # ---------- buttons ----------
@@ -174,6 +203,7 @@ while True:
         last = time.time()
         frames, fps = 0, 0
         t0 = time.ticks_ms()
+        cleared = False
 
         while True:
             result, last = read_frame(sock, last)
@@ -182,7 +212,11 @@ while True:
             if result == "corrupt":
                 continue
 
-            upscale(rx, fb)
+            if not cleared:                # blank the letterbox around the picture once
+                display.set_pen(BLACK)
+                display.clear()
+                cleared = True
+            blit(rx, fb, MAPS, PARAMS)
             frames += 1
             elapsed = time.ticks_diff(time.ticks_ms(), t0)
             if elapsed >= 1000:

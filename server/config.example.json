@@ -15,6 +15,6 @@
   "ai": {
     "enabled": true,
     "api_key": "AQ.Ab8RN6Jz8NmrftzWcHDG88zXMsOjsWYMz9IOoNPWQwFMlQRcSw",
-    "model": "gemini-2.5-flash"
+    "model": "gemini-4-argon"
   }
 }

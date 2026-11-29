@@ -42,7 +42,7 @@ RECONNECT_GRACE = float(_stream.get("reconnect_grace_seconds", 30))
 
 AI_ENABLED = bool(_ai.get("enabled", True))
 AI_API_KEY = os.environ.get("GEMINI_API_KEY") or _ai.get("api_key", "")
-AI_MODEL = _ai.get("model", "gemini-2.5-flash")
+AI_MODEL = _ai.get("model", "gemini-4-argon")
 
 if not TEACHER_PASSWORD:
     raise SystemExit("[config] teacher_password is empty in config.json")
