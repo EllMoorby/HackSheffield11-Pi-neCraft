@@ -172,6 +172,10 @@ class MinecraftBackend(GameBackend):
         if self.port is not None:
             _release_port(self.port)
 
+    def position(self):
+        p = self.bot.entity.position
+        return float(p.x), float(p.y), float(p.z)
+
     # ---------- input ----------
     def _get_targets(self):
         bot = self.bot

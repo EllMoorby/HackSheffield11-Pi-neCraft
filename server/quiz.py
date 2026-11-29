@@ -1,0 +1,427 @@
+"""Quiz engine.
+
+* Controls the Minecraft server over RCON (builds the arena, teleports players).
+* Reads each bot's position through backend.position() to decide its zone.
+* Draws the question card / countdown / result onto the streamed frames, so Pico
+  and web clients show it with no client-side changes.
+"""
+import io
+import json
+import math
+import os
+import random
+import socket
+import struct
+import threading
+import time
+
+from PIL import Image, ImageDraw, ImageFont
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+MC_DIR = os.environ.get("QUIZ_MC_DIR", os.path.join(HERE, "..", "game_servers", "minecraft"))
+QUESTIONS_PATH = os.path.join(HERE, "questions.json")
+
+# ---------- tuning ----------
+READ_SECS = 8              # question card shown
+ANSWER_SECS = 10           # countdown to walk into a zone
+ARENA = (0, 150, 0)        # centre x, standing y, centre z (floor blocks are at y-1)
+HALF = 19                  # arena spans centre +/- HALF blocks
+GAP = 2                    # neutral cross: |offset| <= GAP is not a zone
+SW, SH = 160, 120          # frame size (matches main.py)
+
+# index = zone colour. QUAD gives the (x sign, z sign) of each zone.
+COLOURS = [
+    {"name": "RED",    "block": "red_concrete",    "rgb": (220, 50, 50),  "hex": "#dc3232"},
+    {"name": "BLUE",   "block": "blue_concrete",   "rgb": (50, 100, 235), "hex": "#3264eb"},
+    {"name": "GREEN",  "block": "lime_concrete",   "rgb": (60, 200, 70),  "hex": "#3cc846"},
+    {"name": "YELLOW", "block": "yellow_concrete", "rgb": (240, 210, 40), "hex": "#f0d228"},
+]
+QUAD = [(-1, -1), (1, -1), (-1, 1), (1, 1)]
+
+
+# ---------- RCON ----------
+def _read_props(path):
+    props = {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    props[k.strip()] = v.strip()
+    except OSError:
+        pass
+    return props
+
+
+class Rcon:
+    def __init__(self):
+        self.sock = None
+        self.lock = threading.Lock()
+        self._id = 0
+
+    def _connect(self):
+        props = _read_props(os.path.join(MC_DIR, "server.properties"))
+        host = os.environ.get("QUIZ_RCON_HOST", "localhost")
+        port = int(os.environ.get("QUIZ_RCON_PORT", props.get("rcon.port", "25575")))
+        pw = os.environ.get("QUIZ_RCON_PASSWORD", props.get("rcon.password", ""))
+        if not pw or (props.get("enable-rcon", "false") != "true"
+                      and "QUIZ_RCON_PASSWORD" not in os.environ):
+            raise RuntimeError("RCON is not enabled. In server.properties set enable-rcon=true "
+                               "and rcon.password=<something>, then restart the Minecraft server.")
+        s = socket.create_connection((host, port), timeout=5)
+        s.settimeout(10)
+        self.sock = s
+        self._send(3, pw)
+        rid, _, _ = self._recv()
+        if rid == -1:
+            self._close()
+            raise RuntimeError("RCON login failed (wrong rcon.password?)")
+
+    def _close(self):
+        if self.sock:
+            try: self.sock.close()
+            except OSError: pass
+        self.sock = None
+
+    def _send(self, ptype, body):
+        self._id += 1
+        data = struct.pack("<ii", self._id, ptype) + body.encode("utf-8") + b"\x00\x00"
+        self.sock.sendall(struct.pack("<i", len(data)) + data)
+
+    def _recvn(self, n):
+        buf = b""
+        while len(buf) < n:
+            chunk = self.sock.recv(n - len(buf))
+            if not chunk:
+                raise ConnectionError("RCON closed")
+            buf += chunk
+        return buf
+
+    def _recv(self):
+        (length,) = struct.unpack("<i", self._recvn(4))
+        data = self._recvn(length)
+        rid, rtype = struct.unpack("<ii", data[:8])
+        return rid, rtype, data[8:-2].decode("utf-8", "replace")
+
+    def command(self, cmd):
+        with self.lock:
+            for attempt in (0, 1):
+                try:
+                    if self.sock is None:
+                        self._connect()
+                    self._send(2, cmd)
+                    return self._recv()[2]
+                except (OSError, ConnectionError):
+                    self._close()
+                    if attempt:
+                        raise
+
+
+# ---------- drawing ----------
+_fonts = {}
+
+
+def font(size):
+    if size not in _fonts:
+        try:
+            _fonts[size] = ImageFont.load_default(size=size)
+        except TypeError:
+            _fonts[size] = ImageFont.load_default()
+    return _fonts[size]
+
+
+def fit(d, s, f, width):
+    if d.textlength(s, font=f) <= width:
+        return s
+    while s and d.textlength(s + "..", font=f) > width:
+        s = s[:-1]
+    return s + ".."
+
+
+def wrap(d, text, f, width, max_lines):
+    lines, cur = [], ""
+    for w in text.split():
+        t = (cur + " " + w).strip()
+        if d.textlength(t, font=f) <= width:
+            cur = t
+        else:
+            if cur:
+                lines.append(cur)
+            cur = w
+    if cur:
+        lines.append(cur)
+    if len(lines) > max_lines:
+        lines = lines[:max_lines]
+        lines[-1] = fit(d, lines[-1] + " ...", f, width)
+    return lines
+
+
+def center_text(d, cx, cy, text, f, fill):
+    bb = d.textbbox((0, 0), text, font=f)
+    d.text((cx - (bb[2] - bb[0]) / 2 - bb[0], cy - (bb[3] - bb[1]) / 2 - bb[1]), text, font=f, fill=fill)
+
+
+def draw_card(q, layout, label):
+    img = Image.new("RGB", (SW, SH), (12, 12, 28))
+    d = ImageDraw.Draw(img)
+    d.text((4, 2), label, font=font(9), fill=(160, 160, 200))
+    y = 14
+    for line in wrap(d, q["question"], font(11), SW - 8, 4):
+        d.text((4, y), line, font=font(11), fill=(255, 255, 255))
+        y += 12
+    y = 66
+    for c in range(4):
+        d.rectangle((4, y, 14, y + 10), fill=COLOURS[c]["rgb"])
+        d.text((18, y - 1), fit(d, q["answers"][layout[c]], font(9), SW - 22), font=font(9), fill=(240, 240, 240))
+        y += 13
+    return img
+
+
+def draw_countdown(img, secs, q, layout):
+    d = ImageDraw.Draw(img)
+    d.rectangle((128, 2, 157, 24), fill=(0, 0, 0))
+    center_text(d, 142, 13, str(secs), font(18), (255, 255, 255))
+    for c in range(4):
+        x, y = (c % 2) * 80, 92 + (c // 2) * 14
+        d.rectangle((x, y, x + 79, y + 13), fill=(0, 0, 0))
+        d.rectangle((x + 1, y + 1, x + 8, y + 12), fill=COLOURS[c]["rgb"])
+        d.text((x + 11, y + 1), fit(d, q["answers"][layout[c]], font(9), 66), font=font(9), fill=(255, 255, 255))
+
+
+def draw_result(img, win, region, answer_text, score):
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 32, 159, 78), fill=(30, 170, 60) if win else (190, 40, 40))
+    title = "WINNER!" if win else ("WRONG" if region is not None else "NO ZONE")
+    center_text(d, 80, 49, title, font(20), (255, 255, 255))
+    center_text(d, 80, 69, fit(d, "Answer: " + answer_text, font(9), 154), font(9), (255, 255, 255))
+    d.rectangle((0, 106, 159, 119), fill=(0, 0, 0))
+    center_text(d, 80, 113, f"Score: {score}", font(10), (255, 255, 255))
+
+
+def draw_strip(img, text):
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 106, 159, 119), fill=(0, 0, 0))
+    center_text(d, 80, 113, text, font(10), (255, 255, 255))
+
+
+# ---------- quiz ----------
+class Quiz:
+    def __init__(self, list_sessions):
+        self.list_sessions = list_sessions      # callable -> [Session]
+        self.rcon = Rcon()
+        self.lock = threading.RLock()
+        self.gen = 0
+        self.scores = {}
+        self.reset()
+
+    # ----- host actions -----
+    def load_questions(self):
+        qs = []
+        try:
+            with open(QUESTIONS_PATH, encoding="utf-8") as f:
+                for i, q in enumerate(json.load(f)):
+                    if (isinstance(q.get("answers"), list) and len(q["answers"]) == 4
+                            and isinstance(q.get("correct"), int) and 0 <= q["correct"] < 4
+                            and q.get("question")):
+                        qs.append(q)
+                    else:
+                        print(f"[quiz] question {i + 1} skipped (needs question, 4 answers, correct 0-3)")
+        except (OSError, ValueError) as e:
+            self.error = f"could not read questions.json: {e}"
+        return qs
+
+    def reset(self):
+        with self.lock:
+            self.gen += 1
+            self.phase = "idle"       # idle | question | arena | countdown | result | finished
+            self.error = ""
+            self.q_index = -1
+            self.question = None
+            self.layout = [0, 1, 2, 3]   # layout[colour] = answer index
+            self.deadline = 0
+            self.scores = {}
+            self.questions = self.load_questions()
+            for s in self.list_sessions():
+                s.q_result, s.q_region = None, None
+
+    def start_next(self):
+        with self.lock:
+            if self.phase in ("question", "arena", "countdown"):
+                return False, "A round is already running"
+            if self.q_index + 1 >= len(self.questions):
+                self.phase = "finished"
+                return False, "No more questions"
+            self.q_index += 1
+            self.question = self.questions[self.q_index]
+            self.layout = [0, 1, 2, 3]
+            random.shuffle(self.layout)
+            self.error = ""
+            self.gen += 1
+            gen = self.gen
+            for s in self.list_sessions():
+                s.q_result, s.q_region = None, None
+            self.phase = "question"
+            self.deadline = time.time() + READ_SECS
+        threading.Thread(target=self._round, args=(gen,), daemon=True).start()
+        return True, ""
+
+    def rebuild_arena(self):
+        try:
+            self._build_arena()
+            return True, ""
+        except Exception as e:
+            self.error = str(e)
+            return False, str(e)
+
+    # ----- round -----
+    def _wait(self, gen, secs):
+        end = time.time() + secs
+        while time.time() < end:
+            if gen != self.gen:
+                return False
+            time.sleep(0.1)
+        return gen == self.gen
+
+    def _round(self, gen):
+        try:
+            if not self._wait(gen, READ_SECS):
+                return
+            self.phase = "arena"
+            self._build_arena()
+            self._teleport_all()
+            if gen != self.gen:
+                return
+            self.deadline = time.time() + ANSWER_SECS
+            self.phase = "countdown"
+            if not self._wait(gen, ANSWER_SECS):
+                return
+            self._evaluate()
+            self.phase = "result"
+        except Exception as e:
+            print(f"[quiz] round failed: {e}")
+            if gen == self.gen:
+                self.error = str(e)
+                self.phase = "idle"
+                self.q_index -= 1      # let the host retry the same question
+
+    def _cmd(self, cmd):
+        out = self.rcon.command(cmd)
+        if out and ("Could not" in out or "Unknown" in out or "Incorrect" in out):
+            print(f"[quiz] '{cmd}' -> {out}")
+        return out
+
+    def _build_arena(self):
+        cx, cy, cz = ARENA
+        fl = cy - 1
+        self._cmd(f"forceload add {cx - HALF} {cz - HALF} {cx + HALF} {cz + HALF}")
+        self._cmd("gamerule doDaylightCycle false")
+        self._cmd("time set day")
+        self._cmd("weather clear")
+        # glass box (its bottom layer is replaced by the floor below)
+        self._cmd(f"fill {cx - HALF} {fl} {cz - HALF} {cx + HALF} {cy + 5} {cz + HALF} minecraft:glass hollow")
+        self._cmd(f"fill {cx - HALF} {fl} {cz - HALF} {cx + HALF} {fl} {cz + HALF} minecraft:light_gray_concrete")
+        a, b = GAP + 1, HALF - 1
+        for i, (sx, sz) in enumerate(QUAD):
+            x1, x2 = sorted((cx + sx * a, cx + sx * b))
+            z1, z2 = sorted((cz + sz * a, cz + sz * b))
+            self._cmd(f"fill {x1} {fl} {z1} {x2} {fl} {z2} minecraft:{COLOURS[i]['block']}")
+
+    def _active(self):
+        return [s for s in self.list_sessions() if s.status == "streaming" and s.backend]
+
+    def _teleport_all(self):
+        cx, cy, cz = ARENA
+        for s in self._active():
+            n = s.username
+            self._cmd(f"gamemode adventure {n}")
+            self._cmd(f"tp {n} {cx + 0.5 + random.uniform(-1.5, 1.5):.1f} {cy} "
+                      f"{cz + 0.5 + random.uniform(-1.5, 1.5):.1f}")
+
+    def _region(self, pos):
+        if not pos:
+            return None
+        cx, cy, cz = ARENA
+        if pos[1] < cy - 2 or pos[1] > cy + 6:
+            return None
+        bx, bz = math.floor(pos[0]) - cx, math.floor(pos[2]) - cz
+        if min(abs(bx), abs(bz)) <= GAP or max(abs(bx), abs(bz)) >= HALF:
+            return None
+        return QUAD.index((1 if bx > 0 else -1, 1 if bz > 0 else -1))
+
+    def correct_colour(self):
+        return self.layout.index(self.question["correct"])
+
+    def _evaluate(self):
+        correct = self.correct_colour()
+        for s in self._active():
+            try:
+                region = self._region(s.backend.position())
+            except Exception as e:
+                print(f"[quiz] position failed for {s.username}: {e}")
+                region = None
+            s.q_region = region
+            if region == correct:
+                s.q_result = "win"
+                self.scores[s.key] = self.scores.get(s.key, 0) + 1
+            else:
+                s.q_result = "lose"
+
+    # ----- state for the host page -----
+    def seconds_left(self):
+        return max(0, math.ceil(self.deadline - time.time())) if self.phase in ("question", "countdown") else 0
+
+    def state(self):
+        q = self.question
+        answers = []
+        if q:
+            for c in range(4):
+                answers.append({"colour": COLOURS[c]["name"], "hex": COLOURS[c]["hex"],
+                                "text": q["answers"][self.layout[c]],
+                                "correct": self.layout[c] == q["correct"]})
+        players = []
+        for s in self.list_sessions():
+            zone = COLOURS[s.q_region]["name"] if s.q_region is not None else None
+            players.append({"name": s.username, "status": s.status, "score": self.scores.get(s.key, 0),
+                            "result": s.q_result, "zone": zone})
+        return {"phase": self.phase, "seconds_left": self.seconds_left(), "error": self.error,
+                "q_index": self.q_index, "total": len(self.questions),
+                "question": q["question"] if q else "", "answers": answers, "players": players}
+
+    # ----- frame overlay (called for every streamed frame) -----
+    def filter_frame(self, session, jpeg):
+        """Returns (jpeg, show_hud)."""
+        try:
+            phase = self.phase
+            if phase == "question" and self.question:
+                img = draw_card(self.question, self.layout,
+                                f"Q{self.q_index + 1}/{len(self.questions)}   {self.seconds_left()}s")
+                return self._encode(img), False
+
+            img = Image.open(io.BytesIO(jpeg)).convert("RGB").resize((SW, SH))
+            hud = True
+            if phase == "arena":
+                draw_strip(img, "Get ready...")
+            elif phase == "countdown":
+                draw_countdown(img, self.seconds_left(), self.question, self.layout)
+            elif phase == "result" and session.q_result:
+                win = session.q_result == "win"
+                ans = self.question["answers"][self.question["correct"]]
+                draw_result(img, win, session.q_region, ans, self.scores.get(session.key, 0))
+                hud = False
+            elif phase == "finished":
+                draw_strip(img, f"Finished! Score: {self.scores.get(session.key, 0)}")
+            elif phase == "idle":
+                draw_strip(img, "Waiting for host...")
+            else:
+                return jpeg, True
+            return self._encode(img), hud
+        except Exception as e:
+            print(f"[quiz] overlay error: {e}")
+            return jpeg, True
+
+    @staticmethod
+    def _encode(img):
+        buf = io.BytesIO()
+        img.save(buf, "JPEG", quality=80)
+        return buf.getvalue()

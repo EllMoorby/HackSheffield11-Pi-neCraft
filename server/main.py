@@ -6,6 +6,7 @@ import numpy as np
 from PIL import Image
 
 import backends
+from quiz import Quiz
 
 # ---------- config ----------
 HOST = "0.0.0.0"
@@ -16,6 +17,9 @@ SW, SH = 160, 120          # frame size sent to Pico (must match pico/config.py)
 FPS = 7
 MAGIC = b"\xAA\x55\xAA\x55"
 HTML_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
+HOST_HTML_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "host.html")
+# /host and /quiz/* are localhost-only unless you set QUIZ_HOST_KEY and open /host?key=<it>
+HOST_KEY = os.environ.get("QUIZ_HOST_KEY", "")
 
 
 # ---------- helpers ----------
@@ -46,6 +50,9 @@ class Session:
         self.health = 20
         self.status = "starting"
         self.stop = threading.Event()
+        self.backend = None
+        self.q_result = None    # "win" | "lose" | None
+        self.q_region = None
 
     def set_action(self, act):
         if act in self.actions:
@@ -78,10 +85,19 @@ def get_session(ip, username):
         return _sessions.get(f"{ip}:{username}")
 
 
+def list_sessions():
+    with _lock:
+        return list(_sessions.values())
+
+
+quiz = Quiz(list_sessions)
+
+
 def run_session(session, backend, on_frame):
     """Drive a backend, pushing frames via on_frame(jpeg, health)."""
     u = session.username
     try:
+        session.backend = backend
         backend.start(session)
         session.status = "streaming"
         print(f"[{u}] streaming ({session.game})")
@@ -90,8 +106,9 @@ def run_session(session, backend, on_frame):
             t = time.time()
             jpeg, health = backend.grab()
             session.health = health
+            jpeg, hud = quiz.filter_frame(session, jpeg)
             try:
-                on_frame(jpeg, health)
+                on_frame(jpeg, health if hud else 255)   # 255 = Pico hides its HUD
             except OSError:
                 print(f"[{u}] client disconnected")
                 break
@@ -174,9 +191,25 @@ class WebHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _is_host(self, qs):
+        if self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+            return True
+        return bool(HOST_KEY) and qs.get("key", [""])[0] == HOST_KEY
+
+    def _json(self, obj, code=200):
+        self._send(code, "application/json", json.dumps(obj).encode())
+
     def do_GET(self):
         p = urlparse(self.path)
         qs = parse_qs(p.query)
+
+        if p.path in ("/host", "/quiz/state"):
+            if not self._is_host(qs):
+                return self.send_error(403, "Host only")
+            if p.path == "/host":
+                with open(HOST_HTML_PATH, "rb") as f:
+                    return self._send(200, "text/html; charset=utf-8", f.read())
+            return self._json(quiz.state())
         user = clean_username(qs.get("user", [""])[0])
 
         if p.path == "/":
@@ -216,6 +249,19 @@ class WebHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         p = urlparse(self.path)
+        if p.path.startswith("/quiz/"):
+            if not self._is_host(parse_qs(p.query)):
+                return self.send_error(403, "Host only")
+            if p.path == "/quiz/next":
+                ok, err = quiz.start_next()
+            elif p.path == "/quiz/reset":
+                quiz.reset()
+                ok, err = True, ""
+            elif p.path == "/quiz/arena":
+                ok, err = quiz.rebuild_arena()
+            else:
+                return self.send_error(404)
+            return self._json({"ok": ok, "error": err})
         if p.path == "/act":
             qs = parse_qs(p.query)
             s = get_session(self.client_address[0], clean_username(qs.get("user", [""])[0]))

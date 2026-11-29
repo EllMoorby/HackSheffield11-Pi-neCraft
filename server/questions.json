@@ -1,0 +1,7 @@
+[
+  {"question": "What is the capital of France?", "answers": ["Paris", "London", "Berlin", "Madrid"], "correct": 0},
+  {"question": "Which planet is known as the Red Planet?", "answers": ["Venus", "Mars", "Jupiter", "Saturn"], "correct": 1},
+  {"question": "How many sides does a hexagon have?", "answers": ["5", "7", "6", "8"], "correct": 2},
+  {"question": "Which gas do plants absorb from the air?", "answers": ["Oxygen", "Nitrogen", "Helium", "Carbon dioxide"], "correct": 3},
+  {"question": "In Minecraft, which mob explodes near players?", "answers": ["Creeper", "Zombie", "Skeleton", "Enderman"], "correct": 0}
+]

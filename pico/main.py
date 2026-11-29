@@ -189,7 +189,8 @@ while True:
                 fps = int(frames * 1000 / elapsed)
                 frames, t0 = 0, time.ticks_ms()
 
-            draw_hud(health_value, fps)
+            if health_value != 255:        # 255 = server says hide the HUD
+                draw_hud(health_value, fps)
             display.update()
 
     except OSError as e:

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quiz Host</title>
+<style>
+  body { margin: 0; padding: 20px; background: #0d0d1a; color: #e6e6f0; font-family: system-ui, sans-serif; max-width: 760px; margin: auto; }
+  h1 { margin-top: 0; }
+  button { padding: 12px 18px; border: none; border-radius: 8px; background: #5865f2; color: #fff;
+           font-size: 15px; font-weight: 600; cursor: pointer; margin: 0 8px 8px 0; }
+  button.grey { background: #2b2b48; }
+  #phase { font-size: 22px; font-weight: 700; margin: 12px 0; }
+  #question { font-size: 20px; margin: 8px 0 12px; }
+  .ans { display: flex; align-items: center; gap: 10px; padding: 8px 12px; margin: 6px 0; border-radius: 8px; background: #1a1a2e; }
+  .sw { width: 18px; height: 18px; border-radius: 4px; }
+  .ans.correct { outline: 2px solid #3cc846; }
+  table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #2b2b48; }
+  #err { color: #ff6b6b; min-height: 1.2em; }
+  .win { color: #3cc846; } .lose { color: #ff6b6b; }
+</style>
+</head>
+<body>
+  <h1>Quiz Host</h1>
+  <div>
+    <button id="next">Next question</button>
+    <button id="arena" class="grey">Rebuild arena</button>
+    <button id="reset" class="grey">Reset game</button>
+  </div>
+  <div id="err"></div>
+  <div id="phase">-</div>
+  <div id="question"></div>
+  <div id="answers"></div>
+  <table>
+    <thead><tr><th>Player</th><th>Status</th><th>Zone</th><th>Result</th><th>Score</th></tr></thead>
+    <tbody id="players"></tbody>
+  </table>
+<script>
+  const qs = location.search;
+  const $ = id => document.getElementById(id);
+  async function post(path) {
+    try {
+      const r = await fetch(path + qs, { method: "POST" });
+      const d = await r.json();
+      $("err").textContent = d.ok ? "" : d.error;
+    } catch (e) { $("err").textContent = String(e); }
+  }
+  $("next").onclick = () => post("/quiz/next");
+  $("arena").onclick = () => post("/quiz/arena");
+  $("reset").onclick = () => { if (confirm("Reset scores and go back to question 1?")) post("/quiz/reset"); };
+
+  async function poll() {
+    try {
+      const s = await (await fetch("/quiz/state" + qs)).json();
+      const t = s.seconds_left ? " (" + s.seconds_left + "s)" : "";
+      $("phase").textContent = s.phase.toUpperCase() + t + "   -   question " + Math.max(0, s.q_index + 1) + " / " + s.total;
+      if (s.error) $("err").textContent = s.error;
+      $("question").textContent = s.question;
+      $("answers").innerHTML = s.answers.map(a =>
+        `<div class="ans ${a.correct ? "correct" : ""}"><div class="sw" style="background:${a.hex}"></div>
+         <b>${a.colour}</b> ${a.text.replace(/</g, "&lt;")} ${a.correct ? "&#10003;" : ""}</div>`).join("");
+      $("players").innerHTML = s.players.map(p =>
+        `<tr><td>${p.name}</td><td>${p.status}</td><td>${p.zone || "-"}</td>
+         <td class="${p.result || ""}">${p.result || "-"}</td><td>${p.score}</td></tr>`).join("");
+    } catch (e) {}
+  }
+  setInterval(poll, 500); poll();
+</script>
+</body>
+</html>
