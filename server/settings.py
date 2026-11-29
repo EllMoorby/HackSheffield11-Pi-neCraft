@@ -37,7 +37,7 @@ if not os.path.isabs(DB_PATH):
     DB_PATH = os.path.join(HERE, DB_PATH)
 
 READ_SECS = int(_quiz.get("read_seconds", 8))
-ANSWER_SECS = int(_quiz.get("answer_seconds", 10))
+ANSWER_SECS = int(_quiz.get("answer_seconds", 20))
 RECONNECT_GRACE = float(_stream.get("reconnect_grace_seconds", 30))
 
 AI_ENABLED = bool(_ai.get("enabled", True))

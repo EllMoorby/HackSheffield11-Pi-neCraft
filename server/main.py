@@ -23,7 +23,7 @@ MAGIC = b"\xAA\x55\xAA\x55"
 HERE = os.path.dirname(os.path.abspath(__file__))
 HTML_PATH = os.path.join(HERE, "index.html")
 HOST_HTML_PATH = os.path.join(HERE, "host.html")
-CLIENT_WRITE_TIMEOUT = 10  # a client that cannot take a frame for this long is dropped
+CLIENT_WRITE_TIMEOUT = 20  # a client that cannot take a frame for this long is dropped
 TEACHER_TOKEN_TTL = 12 * 3600
 
 
