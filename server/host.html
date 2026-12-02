@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pi-neCraft Teacher</title>
+<style>
+  :root {
+    --bg: #f4f6f8; --surface: #ffffff; --surface-2: #f0f3f6; --border: #d9dee4; --border-strong: #c3cad3;
+    --text: #17202a; --muted: #5d6b7a; --accent: #1f7a4d; --accent-strong: #17613c; --accent-soft: #e3f2ea;
+    --danger: #c0392b; --danger-soft: #fbe9e7; --warn: #9a6b12; --warn-soft: #fdf3dc; --info-soft: #e8f0fb;
+    --shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1419; --surface: #171e26; --surface-2: #1d252e; --border: #2b3642; --border-strong: #3a4754;
+      --text: #e6ebf0; --muted: #93a1b0; --accent: #34a36b; --accent-strong: #48b87e; --accent-soft: #183326;
+      --danger: #e5675a; --danger-soft: #3a1d1a; --warn: #e0a84a; --warn-soft: #3a2e15; --info-soft: #1a2636;
+      --shadow: 0 1px 2px rgba(0,0,0,.4);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  h1, h2, h3 { margin: 0; line-height: 1.25; }
+  h1 { font-size: 20px; } h2 { font-size: 16px; } h3 { font-size: 14px; }
+  a { color: var(--accent); }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  [hidden] { display: none !important; }
+
+  header { background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 5; }
+  .bar { max-width: 1180px; margin: 0 auto; padding: 0 20px; display: flex; align-items: center; gap: 24px; height: 56px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; white-space: nowrap; }
+  .logo { width: 28px; height: 28px; border-radius: 7px; background: var(--accent); display: grid; place-items: center; }
+  nav { display: flex; gap: 4px; height: 100%; }
+  nav button { appearance: none; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted);
+    font: inherit; font-weight: 600; padding: 0 12px; cursor: pointer; height: 100%; }
+  nav button.on { color: var(--text); border-bottom-color: var(--accent); }
+  .spacer { flex: 1; }
+  main { max-width: 1180px; margin: 0 auto; padding: 24px 20px 48px; }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); }
+  .pad { padding: 18px 20px; }
+  .head { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--border); }
+  .grid { display: grid; gap: 20px; }
+  .live-grid { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+  @media (max-width: 900px) { .live-grid { grid-template-columns: 1fr; } nav button { padding: 0 8px; } }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .stack > * + * { margin-top: 14px; }
+
+  .btn { appearance: none; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
+    border-radius: 8px; padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .btn:hover { background: var(--surface-2); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { background: var(--accent-strong); }
+  .btn.danger { color: var(--danger); }
+  .btn.ghost { border-color: transparent; background: none; }
+  .btn.sm { padding: 4px 10px; font-size: 13px; }
+  .btn.lg { padding: 11px 20px; font-size: 15px; }
+  .btn:disabled { opacity: .5; cursor: default; }
+
+  label.f { display: block; font-size: 12px; font-weight: 600; margin-bottom: 5px; color: var(--muted); }
+  input[type=text], input[type=password], input[type=number], textarea, select {
+    width: 100%; padding: 8px 10px; font: inherit; border-radius: 8px; border: 1px solid var(--border-strong);
+    background: var(--surface); color: var(--text); }
+  textarea { resize: vertical; min-height: 60px; }
+  input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
+
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px;
+    font-size: 12px; font-weight: 600; background: var(--surface-2); color: var(--muted); white-space: nowrap; }
+  .pill.ok { background: var(--accent-soft); color: var(--accent); }
+  .pill.err { background: var(--danger-soft); color: var(--danger); }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .rec .dot { animation: blink 1.4s infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+
+  .alert { border-radius: 8px; padding: 10px 14px; font-size: 13px; }
+  .alert.err { background: var(--danger-soft); color: var(--danger); }
+  .alert.warn { background: var(--warn-soft); color: var(--warn); }
+  .alert.info { background: var(--info-soft); }
+
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+  tr:last-child td { border-bottom: 0; }
+  tr.click { cursor: pointer; } tr.click:hover td { background: var(--surface-2); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .empty-state { text-align: center; padding: 36px 20px; color: var(--muted); }
+
+  /* live */
+  .steps { display: flex; gap: 6px; margin: 4px 0 0; flex-wrap: wrap; }
+  .step { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 6px; background: var(--surface-2); color: var(--muted); }
+  .step.on { background: var(--accent); color: #fff; }
+  .timer { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 64px; text-align: right; }
+  .qtext { font-size: 20px; font-weight: 600; margin: 6px 0 14px; }
+  .answers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 600px) { .answers { grid-template-columns: 1fr; } }
+  .ans { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); }
+  .ans.correct { border-color: var(--accent); background: var(--accent-soft); }
+  .sw { width: 14px; height: 14px; border-radius: 4px; flex: none; }
+  .ans .c { font-size: 11px; font-weight: 700; color: var(--muted); width: 54px; flex: none; }
+
+  /* sets */
+  .set-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+  .set-card { padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
+  .set-card .desc { color: var(--muted); font-size: 13px; flex: 1; }
+  .editor { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+  @media (max-width: 980px) { .editor { grid-template-columns: 1fr; } }
+  .q { padding: 14px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+  .q.has-err { border-color: var(--danger); }
+  .q.has-warn { border-color: var(--warn); }
+  .q-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .q-num { font-weight: 700; font-size: 13px; }
+  .ans-edit { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  @media (max-width: 600px) { .ans-edit { grid-template-columns: 1fr; } }
+  .ans-edit label { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 8px; padding: 4px 4px 4px 10px; }
+  .ans-edit label.correct { border-color: var(--accent); background: var(--accent-soft); }
+  .ans-edit input[type=text] { border: 0; padding: 5px 6px; background: transparent; }
+  .ans-edit input[type=text]:focus { outline: none; }
+  .ans-edit input[type=radio] { accent-color: var(--accent); margin: 0; }
+  .letter { font-weight: 700; font-size: 12px; color: var(--muted); }
+  .issues { margin: 10px 0 0; padding: 0; list-style: none; font-size: 12px; }
+  .issues li { padding: 3px 0; }
+  .issues .e { color: var(--danger); } .issues .w { color: var(--warn); }
+  .side-panel { position: sticky; top: 76px; }
+
+  /* results */
+  .matrix td, .matrix th { text-align: center; padding: 6px 8px; }
+  .matrix td:first-child, .matrix th:first-child { text-align: left; }
+  .tick { color: var(--accent); font-weight: 700; } .cross { color: var(--danger); font-weight: 700; } .none { color: var(--muted); }
+  .bar-wrap { background: var(--surface-2); border-radius: 4px; height: 6px; width: 100px; overflow: hidden; display: inline-block; vertical-align: middle; }
+  .bar-fill { background: var(--accent); height: 100%; }
+
+  .login { max-width: 380px; margin: 12vh auto 0; padding: 28px; }
+  .login h1 { margin-bottom: 4px; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg);
+    padding: 10px 16px; border-radius: 8px; font-weight: 600; box-shadow: var(--shadow); z-index: 20; }
+  .scroll-x { overflow-x: auto; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="brand">
+      <div class="logo"><svg width="16" height="16" viewBox="0 0 16 16" fill="#fff"><path d="M8 1 3 7h3l-3 4h4v4h2v-4h4l-3-4h3z"/></svg></div>
+      Pi-neCraft <span class="muted" style="font-weight:500">Teacher</span>
+    </div>
+    <nav id="nav" hidden>
+      <button data-tab="live" class="on">Live quiz</button>
+      <button data-tab="sets">Question sets</button>
+      <button data-tab="results">Results</button>
+    </nav>
+    <div class="spacer"></div>
+    <button class="btn sm ghost" id="logout" hidden>Sign out</button>
+  </div>
+</header>
+
+<main>
+  <!-- login -->
+  <section id="login" class="card login" hidden>
+    <h1>Teacher sign-in</h1>
+    <p class="muted" style="margin:0 0 18px">Enter the teacher password from the server's config.json.</p>
+    <form id="login-form">
+      <label class="f" for="pw">Password</label>
+      <input id="pw" type="password" autocomplete="current-password" autofocus>
+      <button class="btn primary lg" style="width:100%;margin-top:16px" type="submit">Sign in</button>
+      <div id="login-err" class="alert err" style="margin-top:12px" hidden></div>
+    </form>
+  </section>
+
+  <!-- live -->
+  <section id="tab-live" hidden>
+    <div class="grid live-grid">
+      <div class="stack">
+        <div class="card">
+          <div class="head">
+            <h2>Question set</h2>
+            <div class="spacer"></div>
+            <span id="rec" class="pill rec" hidden><span class="dot" style="color:var(--danger)"></span><span id="rec-text">Recording</span></span>
+          </div>
+          <div class="pad">
+            <div class="row">
+              <select id="live-set" style="flex:1;min-width:200px"></select>
+              <button class="btn" id="live-load">Load set</button>
+            </div>
+            <div id="live-loaded" class="muted small" style="margin-top:8px"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="head"><h2>Round timing</h2></div>
+          <form class="pad" id="timing-form">
+            <div class="row" style="align-items:flex-end">
+              <div style="flex:1;min-width:130px">
+                <label class="f" for="t-read">Reading time (seconds)</label>
+                <input id="t-read" type="number" min="3" max="120" step="1" required>
+              </div>
+              <div style="flex:1;min-width:130px">
+                <label class="f" for="t-answer">Answer time (seconds)</label>
+                <input id="t-answer" type="number" min="3" max="300" step="1" required>
+              </div>
+              <button class="btn" id="t-save" type="submit" disabled>Save</button>
+            </div>
+            <div class="muted small" style="margin-top:8px">Reading time is how long the question card is shown; answer time is the countdown to walk into a zone. Changes apply from the next question.</div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="head">
+            <div>
+              <h2 id="phase-title">No set loaded</h2>
+              <div class="steps" id="steps"></div>
+            </div>
+            <div class="spacer"></div>
+            <div class="timer" id="timer"></div>
+          </div>
+          <div class="pad">
+            <div id="live-err" class="alert err" hidden style="margin-bottom:14px"></div>
+            <div class="muted small" id="q-label"></div>
+            <div class="qtext" id="q-text"></div>
+            <div class="answers" id="q-answers"></div>
+            <div class="row" style="margin-top:18px">
+              <button class="btn primary lg" id="next">Start next question</button>
+              <div class="spacer"></div>
+              <button class="btn" id="arena">Rebuild arena</button>
+              <button class="btn" id="reset" title="End this session and start the set again from question 1">Restart set</button>
+              <button class="btn danger" id="unload">Unload</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="head"><h2>Players</h2><div class="spacer"></div><span class="pill" id="player-count">0 connected</span></div>
+        <div class="scroll-x">
+          <table>
+            <thead><tr><th>Player</th><th>Status</th><th>Zone</th><th>Result</th><th class="num">Score</th></tr></thead>
+            <tbody id="players"></tbody>
+          </table>
+        </div>
+        <div id="players-empty" class="empty-state">No players connected yet.<br><span class="small">Students join from the main page of this server.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- sets list -->
+  <section id="tab-sets" hidden>
+    <div id="sets-list-view">
+      <div class="row" style="margin-bottom:18px">
+        <h1>Question sets</h1>
+        <div class="spacer"></div>
+        <button class="btn primary" id="new-set">New set</button>
+      </div>
+      <div id="sets" class="set-list"></div>
+      <div id="sets-empty" class="card empty-state" hidden>No question sets yet. Create one to get started.</div>
+    </div>
+
+    <!-- editor -->
+    <div id="editor-view" hidden>
+      <div class="row" style="margin-bottom:18px">
+        <button class="btn ghost sm" id="ed-back">&larr; All sets</button>
+        <h1 id="ed-title">New set</h1>
+        <div class="spacer"></div>
+        <span id="ed-dirty" class="pill warn" hidden>Unsaved changes</span>
+        <button class="btn primary" id="ed-save">Save set</button>
+      </div>
+      <div class="editor">
+        <div class="stack">
+          <div class="card pad stack">
+            <div>
+              <label class="f" for="ed-name">Set name</label>
+              <input id="ed-name" type="text" maxlength="120" placeholder="e.g. Year 8 - Photosynthesis">
+            </div>
+            <div>
+              <label class="f" for="ed-desc">Description <span style="font-weight:400">(optional)</span></label>
+              <input id="ed-desc" type="text" maxlength="500" placeholder="What this set covers">
+            </div>
+          </div>
+          <div id="ed-errors" class="alert err" hidden></div>
+          <div id="ed-questions" class="stack"></div>
+          <div class="row">
+            <button class="btn" id="ed-add">+ Add question</button>
+            <span class="muted small" id="ed-count"></span>
+          </div>
+        </div>
+
+        <aside class="side-panel stack">
+          <div class="card">
+            <div class="head"><h2>Generate with AI</h2><div class="spacer"></div><span class="pill" id="ai-badge">Optional</span></div>
+            <div class="pad stack" id="ai-form">
+              <div>
+                <label class="f" for="ai-topic">Topic</label>
+                <input id="ai-topic" type="text" maxlength="300" placeholder="e.g. The water cycle">
+              </div>
+              <div class="row" style="flex-wrap:nowrap">
+                <div style="width:90px">
+                  <label class="f" for="ai-count">Questions</label>
+                  <input id="ai-count" type="number" min="1" max="20" value="8">
+                </div>
+                <div style="flex:1">
+                  <label class="f" for="ai-level">Level</label>
+                  <input id="ai-level" type="text" maxlength="100" placeholder="e.g. Year 7 / age 11-12">
+                </div>
+              </div>
+              <div>
+                <label class="f" for="ai-notes">Notes <span style="font-weight:400">(optional)</span></label>
+                <textarea id="ai-notes" maxlength="1000" placeholder="Anything to include or avoid"></textarea>
+              </div>
+              <button class="btn primary" id="ai-go" style="width:100%">Generate questions</button>
+              <div class="muted small">Generated questions are added to this set for you to review. Nothing is saved until you click Save.</div>
+            </div>
+            <div class="pad" id="ai-off" hidden><div class="alert info" id="ai-off-text"></div></div>
+          </div>
+          <div class="card" id="report" hidden>
+            <div class="head"><h2>Error report</h2></div>
+            <div class="pad stack">
+              <div id="report-summary"></div>
+              <ul class="issues" id="report-items"></ul>
+              <button class="btn sm" id="report-close">Dismiss</button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- results -->
+  <section id="tab-results" hidden>
+    <div id="results-list-view">
+      <div class="row" style="margin-bottom:18px"><h1>Results</h1></div>
+      <div class="card scroll-x">
+        <table>
+          <thead><tr><th>Date</th><th>Question set</th><th class="num">Questions</th><th class="num">Players</th><th>Correct</th><th></th></tr></thead>
+          <tbody id="sessions"></tbody>
+        </table>
+        <div id="sessions-empty" class="empty-state" hidden>No sessions recorded yet. Every question you run in the live quiz is saved here.</div>
+      </div>
+    </div>
+    <div id="result-view" hidden>
+      <div class="row" style="margin-bottom:18px">
+        <button class="btn ghost sm" id="res-back">&larr; All results</button>
+        <h1 id="res-title"></h1>
+        <div class="spacer"></div>
+        <a class="btn" id="res-csv" href="#">Download CSV</a>
+        <button class="btn danger" id="res-delete">Delete</button>
+      </div>
+      <div class="muted" id="res-meta" style="margin:-8px 0 18px"></div>
+      <div class="grid">
+        <div class="card">
+          <div class="head"><h2>Scoreboard</h2></div>
+          <div class="scroll-x"><table class="matrix" id="res-matrix"></table></div>
+        </div>
+        <div class="card">
+          <div class="head"><h2>Questions</h2></div>
+          <div class="scroll-x">
+            <table>
+              <thead><tr><th>#</th><th>Question</th><th>Correct answer</th><th>Correct</th><th>Most chosen</th></tr></thead>
+              <tbody id="res-questions"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<div id="toast" class="toast" hidden></div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const COLOURS = [["RED", "#dc3232"], ["BLUE", "#3264eb"], ["GREEN", "#3cc846"], ["YELLOW", "#f0d228"]];
+  const WARN_Q = 90, WARN_A = 22, MAX_Q = 200, MAX_A = 60;
+  let me = { teacher: false, ai: { enabled: false, reason: "" } };
+  let tab = "live", pollTimer = null;
+
+  function toast(msg) {
+    const t = $("toast"); t.textContent = msg; t.hidden = false;
+    clearTimeout(toast._t); toast._t = setTimeout(() => t.hidden = true, 2600);
+  }
+  function fmtDate(ts) {
+    return new Date(ts * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  }
+
+  async function api(method, path, body) {
+    const opt = { method, headers: {}, cache: "no-store" };
+    if (body !== undefined) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+    let r;
+    try { r = await fetch(path, opt); }
+    catch (e) { throw new Error("Cannot reach the server"); }
+    let d = {};
+    try { d = await r.json(); } catch {}
+    if (r.status === 401 && path !== "/api/login") { showLogin(); throw new Error("Signed out"); }
+    if (!r.ok || d.ok === false) throw new Error(d.error || ("Request failed (" + r.status + ")"));
+    return d;
+  }
+
+  // ---------- auth ----------
+  async function boot() {
+    try { me = await (await fetch("/api/me", { cache: "no-store" })).json(); } catch {}
+    if (me.teacher) showApp(); else showLogin();
+  }
+  function showLogin() {
+    clearInterval(pollTimer);
+    $("login").hidden = false; $("nav").hidden = true; $("logout").hidden = true;
+    ["live", "sets", "results"].forEach(t => $("tab-" + t).hidden = true);
+    $("pw").focus();
+  }
+  function showApp() {
+    $("login").hidden = true; $("nav").hidden = false; $("logout").hidden = false;
+    setTab(tab);
+  }
+  $("login-form").addEventListener("submit", async e => {
+    e.preventDefault();
+    $("login-err").hidden = true;
+    try {
+      await api("POST", "/api/login", { password: $("pw").value });
+      $("pw").value = "";
+      me = await (await fetch("/api/me", { cache: "no-store" })).json();
+      showApp();
+    } catch (err) { $("login-err").textContent = err.message; $("login-err").hidden = false; }
+  });
+  $("logout").addEventListener("click", async () => {
+    if (editor.dirty && !confirm("Discard unsaved changes?")) return;
+    try { await api("POST", "/api/logout"); } catch {}
+    editor.dirty = false;
+    showLogin();
+  });
+
+  // ---------- tabs ----------
+  document.querySelectorAll("#nav button").forEach(b => b.addEventListener("click", () => {
+    if (tab === "sets" && editor.dirty && !$("editor-view").hidden && !confirm("Discard unsaved changes?")) return;
+    setTab(b.dataset.tab);
+  }));
+  function setTab(t) {
+    tab = t;
+    document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+    ["live", "sets", "results"].forEach(x => $("tab-" + x).hidden = x !== t);
+    clearInterval(pollTimer);
+    if (t === "live") { loadSetOptions(); pollLive(); pollTimer = setInterval(pollLive, 500); }
+    if (t === "sets") { editor.dirty = false; showSetList(); }
+    if (t === "results") showResultsList();
+  }
+
+  // ---------- live ----------
+  const PHASES = [["question", "Reading"], ["arena", "Arena"], ["countdown", "Answering"], ["result", "Result"]];
+  let liveState = null;
+
+  async function loadSetOptions() {
+    try {
+      const { sets } = await api("GET", "/api/sets");
+      const sel = $("live-set"), cur = sel.value || (liveState && liveState.set_id);
+      sel.innerHTML = sets.length
+        ? sets.map(s => `<option value="${s.id}">${esc(s.name)} (${s.question_count} questions)</option>`).join("")
+        : `<option value="">No sets - create one in Question sets</option>`;
+      if (cur && sets.some(s => String(s.id) === String(cur))) sel.value = cur;
+      $("live-load").disabled = !sets.length;
+    } catch (e) {}
+  }
+
+  async function liveAction(path, body, okMsg) {
+    try { await api("POST", path, body); if (okMsg) toast(okMsg); pollLive(); }
+    catch (e) { $("live-err").textContent = e.message; $("live-err").hidden = false; }
+  }
+  $("live-load").addEventListener("click", () => {
+    const id = parseInt($("live-set").value, 10);
+    if (!id) return;
+    if (liveState && liveState.set_id && liveState.q_index >= 0 &&
+        !confirm("Loading a set ends the current session. Continue?")) return;
+    liveAction("/api/quiz/load", { set_id: id }, "Set loaded");
+  });
+  $("next").addEventListener("click", () => liveAction("/api/quiz/next"));
+  $("arena").addEventListener("click", () => liveAction("/api/quiz/arena", undefined, "Arena rebuilt"));
+  $("reset").addEventListener("click", () => {
+    if (confirm("End this session and restart the set from question 1? Results so far stay saved.")) liveAction("/api/quiz/reset", undefined, "Set restarted");
+  });
+  $("unload").addEventListener("click", () => {
+    if (confirm("Unload this set? Results so far stay saved.")) liveAction("/api/quiz/unload", undefined, "Set unloaded");
+  });
+
+  // round timing: inputs are filled from the server until the teacher edits them
+  const timing = { dirty: false };
+  function timingDirty() {
+    timing.dirty = true;
+    $("t-save").disabled = false;
+  }
+  $("t-read").addEventListener("input", timingDirty);
+  $("t-answer").addEventListener("input", timingDirty);
+  $("timing-form").addEventListener("submit", async e => {
+    e.preventDefault();
+    const body = { read_seconds: parseInt($("t-read").value, 10), answer_seconds: parseInt($("t-answer").value, 10) };
+    $("t-save").disabled = true;
+    try {
+      const d = await api("POST", "/api/quiz/timings", body);
+      timing.dirty = false;
+      toast(d.warning || "Timing saved - applies from the next question");
+      pollLive();
+    } catch (err) { toast(err.message); $("t-save").disabled = false; }
+  });
+
+  async function pollLive() {
+    let s;
+    try { s = await api("GET", "/api/quiz/state"); } catch (e) { return; }
+    liveState = s;
+    if (!timing.dirty) {
+      $("t-read").value = s.read_seconds;
+      $("t-answer").value = s.answer_seconds;
+    }
+    const loaded = s.set_id != null;
+    const running = ["question", "arena", "countdown"].includes(s.phase);
+    $("live-loaded").textContent = loaded ? `Loaded: ${s.set_name} - ${s.total} questions` : "No set loaded.";
+    $("rec").hidden = s.recording == null;
+    $("rec-text").textContent = "Recording session #" + s.recording;
+
+    const titles = { idle: loaded ? (s.q_index < 0 ? "Ready to start" : "Between questions") : "No set loaded",
+      question: "Students are reading the question", arena: "Building arena and teleporting players",
+      countdown: "Students are choosing a zone", result: "Round complete", finished: "Set finished" };
+    $("phase-title").textContent = titles[s.phase] || s.phase;
+    $("steps").innerHTML = loaded ? PHASES.map(([k, l]) => `<span class="step ${s.phase === k ? "on" : ""}">${l}</span>`).join("") : "";
+    $("timer").textContent = s.seconds_left ? s.seconds_left + "s" : "";
+    $("live-err").hidden = !s.error; if (s.error) $("live-err").textContent = s.error;
+
+    $("q-label").textContent = s.question ? `Question ${s.q_index + 1} of ${s.total}` : (loaded ? `${s.total} questions in this set` : "Load a question set to begin.");
+    $("q-text").textContent = s.question || "";
+    $("q-answers").innerHTML = s.answers.map(a => `<div class="ans ${a.correct ? "correct" : ""}">
+        <span class="sw" style="background:${a.hex}"></span><span class="c">${esc(a.colour)}</span>
+        <span style="flex:1">${esc(a.text)}</span>${a.correct ? '<span class="pill ok">Correct</span>' : ""}</div>`).join("");
+
+    const last = s.q_index + 1 >= s.total;
+    $("next").disabled = !loaded || running || s.phase === "finished" || (last && s.phase === "result");
+    $("next").textContent = s.q_index < 0 ? "Start first question" : (last ? "No more questions" : "Start next question");
+    $("reset").disabled = $("unload").disabled = !loaded || running;
+    $("live-load").disabled = running;
+
+    const ps = s.players;
+    $("player-count").textContent = ps.length + " connected";
+    $("players-empty").hidden = ps.length > 0;
+    $("players").innerHTML = ps.slice().sort((a, b) => b.score - a.score || a.name.localeCompare(b.name)).map(p => {
+      const res = p.result === "win" ? '<span class="pill ok">Correct</span>' : p.result === "lose" ? '<span class="pill err">Wrong</span>' : '<span class="muted">-</span>';
+      const st = p.status === "streaming" ? '<span class="pill ok"><span class="dot"></span>Online</span>' : `<span class="pill">${esc(p.status)}</span>`;
+      const z = p.zone ? `<span class="row" style="gap:6px"><span class="sw" style="background:${(COLOURS.find(c => c[0] === p.zone) || [0, "#888"])[1]}"></span>${esc(p.zone)}</span>` : '<span class="muted">-</span>';
+      return `<tr><td><b>${esc(p.name)}</b></td><td>${st}</td><td>${z}</td><td>${res}</td><td class="num"><b>${p.score}</b></td></tr>`;
+    }).join("");
+  }
+
+  // ---------- sets ----------
+  async function showSetList() {
+    $("sets-list-view").hidden = false; $("editor-view").hidden = true;
+    let sets = [];
+    try { sets = (await api("GET", "/api/sets")).sets; } catch (e) { toast(e.message); }
+    $("sets-empty").hidden = sets.length > 0;
+    $("sets").innerHTML = sets.map(s => `<div class="card set-card">
+        <h3>${esc(s.name)}</h3>
+        <div class="desc">${esc(s.description) || '<span class="small">No description</span>'}</div>
+        <div class="small muted">${s.question_count} questions - updated ${esc(fmtDate(s.updated_at))}</div>
+        <div class="row" style="margin-top:4px">
+          <button class="btn sm primary" data-edit="${s.id}">Edit</button>
+          <button class="btn sm" data-dup="${s.id}">Duplicate</button>
+          <div class="spacer"></div>
+          <button class="btn sm ghost danger" data-del="${s.id}" data-name="${esc(s.name)}">Delete</button>
+        </div></div>`).join("");
+  }
+  $("sets").addEventListener("click", async e => {
+    const b = e.target.closest("button"); if (!b) return;
+    try {
+      if (b.dataset.edit) openEditor(parseInt(b.dataset.edit, 10));
+      else if (b.dataset.dup) { await api("POST", `/api/sets/${b.dataset.dup}/duplicate`); toast("Set duplicated"); showSetList(); }
+      else if (b.dataset.del && confirm(`Delete "${b.dataset.name}"? Past results are kept.`)) {
+        await api("DELETE", `/api/sets/${b.dataset.del}`); toast("Set deleted"); showSetList();
+      }
+    } catch (err) { toast(err.message); }
+  });
+  $("new-set").addEventListener("click", () => openEditor(null));
+
+  // ---------- editor ----------
+  const editor = { id: null, questions: [], issues: {}, dirty: false };
+  const blankQ = () => ({ question: "", answers: ["", "", "", ""], correct: 0 });
+
+  async function openEditor(id) {
+    editor.id = id; editor.issues = {}; editor.dirty = false;
+    $("report").hidden = true; $("ed-errors").hidden = true;
+    if (id) {
+      try {
+        const { set } = await api("GET", "/api/sets/" + id);
+        $("ed-name").value = set.name; $("ed-desc").value = set.description;
+        editor.questions = set.questions;
+        $("ed-title").textContent = "Edit set";
+      } catch (e) { toast(e.message); return; }
+    } else {
+      $("ed-name").value = ""; $("ed-desc").value = "";
+      editor.questions = [blankQ()];
+      $("ed-title").textContent = "New set";
+    }
+    $("sets-list-view").hidden = true; $("editor-view").hidden = false;
+    $("ai-form").hidden = !me.ai.enabled; $("ai-off").hidden = me.ai.enabled;
+    $("ai-off-text").textContent = "AI generation is not available. " + (me.ai.reason || "");
+    $("ai-badge").textContent = me.ai.enabled ? "Gemini" : "Off";
+    $("ai-badge").className = "pill " + (me.ai.enabled ? "ok" : "");
+    renderQuestions(); markDirty(false);
+    window.scrollTo(0, 0);
+  }
+  $("ed-back").addEventListener("click", () => {
+    if (editor.dirty && !confirm("Discard unsaved changes?")) return;
+    editor.dirty = false; showSetList();
+  });
+  window.addEventListener("beforeunload", e => { if (editor.dirty) { e.preventDefault(); e.returnValue = ""; } });
+  function markDirty(v = true) { editor.dirty = v; $("ed-dirty").hidden = !v; }
+  $("ed-name").addEventListener("input", () => markDirty());
+  $("ed-desc").addEventListener("input", () => markDirty());
+
+  function localIssues(q) {
+    const out = [];
+    const t = q.question.trim();
+    if (!t) out.push(["e", "Question text is empty"]);
+    else if (t.length > MAX_Q) out.push(["e", `Question is over ${MAX_Q} characters`]);
+    else if (t.length > WARN_Q) out.push(["w", `Question is ${t.length} characters - may be cut off on the Pico screen`]);
+    q.answers.forEach((a, i) => {
+      a = a.trim();
+      if (!a) out.push(["e", `Answer ${"ABCD"[i]} is empty`]);
+      else if (a.length > MAX_A) out.push(["e", `Answer ${"ABCD"[i]} is over ${MAX_A} characters`]);
+      else if (a.length > WARN_A) out.push(["w", `Answer ${"ABCD"[i]} is ${a.length} characters - may be cut off`]);
+    });
+    const low = q.answers.map(a => a.trim().toLowerCase()).filter(Boolean);
+    if (new Set(low).size !== low.length) out.push(["e", "Two answers are identical"]);
+    return out;
+  }
+
+  function renderQuestions() {
+    const box = $("ed-questions");
+    box.innerHTML = editor.questions.map((q, i) => `
+      <div class="q" data-i="${i}">
+        <div class="q-head">
+          <span class="q-num">Question ${i + 1}</span>
+          <span class="spacer"></span>
+          <button class="btn sm ghost" data-move="-1" ${i === 0 ? "disabled" : ""} title="Move up">&uarr;</button>
+          <button class="btn sm ghost" data-move="1" ${i === editor.questions.length - 1 ? "disabled" : ""} title="Move down">&darr;</button>
+          <button class="btn sm ghost danger" data-remove title="Delete question">Delete</button>
+        </div>
+        <textarea data-field="question" rows="2" maxlength="${MAX_Q}" placeholder="Type the question">${esc(q.question)}</textarea>
+        <div class="ans-edit">
+          ${q.answers.map((a, j) => `<label class="${q.correct === j ? "correct" : ""}" title="Select the correct answer">
+            <input type="radio" name="c${i}" value="${j}" ${q.correct === j ? "checked" : ""}>
+            <span class="letter">${"ABCD"[j]}</span>
+            <input type="text" data-ans="${j}" maxlength="${MAX_A}" value="${esc(a)}" placeholder="Answer ${"ABCD"[j]}">
+          </label>`).join("")}
+        </div>
+        <ul class="issues"></ul>
+      </div>`).join("");
+    editor.questions.forEach((_, i) => renderIssues(i));
+    $("ed-count").textContent = editor.questions.length + " question" + (editor.questions.length === 1 ? "" : "s") + " - select the radio button next to the correct answer";
+  }
+
+  function renderIssues(i) {
+    const el = $("ed-questions").querySelector(`.q[data-i="${i}"]`);
+    if (!el) return;
+    const items = localIssues(editor.questions[i]).concat(editor.issues[i] || []);
+    el.querySelector(".issues").innerHTML = items.map(([k, m]) => `<li class="${k}">${k === "e" ? "Error" : "Warning"}: ${esc(m)}</li>`).join("");
+    el.classList.toggle("has-err", items.some(x => x[0] === "e"));
+    el.classList.toggle("has-warn", !items.some(x => x[0] === "e") && items.length > 0);
+  }
+
+  $("ed-questions").addEventListener("input", e => {
+    const qEl = e.target.closest(".q"); if (!qEl) return;
+    const i = +qEl.dataset.i, q = editor.questions[i];
+    if (e.target.dataset.field === "question") q.question = e.target.value;
+    else if (e.target.dataset.ans != null) q.answers[+e.target.dataset.ans] = e.target.value;
+    else if (e.target.type === "radio") {
+      q.correct = +e.target.value;
+      qEl.querySelectorAll(".ans-edit label").forEach((l, j) => l.classList.toggle("correct", j === q.correct));
+    }
+    delete editor.issues[i];          // AI review comments no longer apply once edited
+    markDirty(); renderIssues(i);
+  });
+  $("ed-questions").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    const i = +b.closest(".q").dataset.i, qs = editor.questions;
+    if (b.dataset.move) {
+      const j = i + +b.dataset.move;
+      [qs[i], qs[j]] = [qs[j], qs[i]];
+      [editor.issues[i], editor.issues[j]] = [editor.issues[j], editor.issues[i]];
+    } else if (b.hasAttribute("data-remove")) {
+      if ((qs[i].question || qs[i].answers.some(Boolean)) && !confirm("Delete this question?")) return;
+      qs.splice(i, 1);
+      const shifted = {};
+      Object.entries(editor.issues).forEach(([k, v]) => { k = +k; if (k < i) shifted[k] = v; else if (k > i) shifted[k - 1] = v; });
+      editor.issues = shifted;
+    }
+    markDirty(); renderQuestions();
+  });
+  $("ed-add").addEventListener("click", () => {
+    editor.questions.push(blankQ()); markDirty(); renderQuestions();
+    const last = $("ed-questions").lastElementChild; last && last.querySelector("textarea").focus();
+  });
+
+  $("ed-save").addEventListener("click", async () => {
+    const name = $("ed-name").value.trim();
+    const problems = [];
+    if (!name) problems.push("Give the set a name.");
+    if (!editor.questions.length) problems.push("Add at least one question.");
+    editor.questions.forEach((q, i) => { if (localIssues(q).some(x => x[0] === "e")) problems.push(`Question ${i + 1} has errors.`); });
+    $("ed-errors").hidden = !problems.length;
+    $("ed-errors").innerHTML = problems.map(esc).join("<br>");
+    if (problems.length) { window.scrollTo(0, 0); return; }
+    const body = { name, description: $("ed-desc").value.trim(),
+      questions: editor.questions.map(q => ({ question: q.question.trim(), answers: q.answers.map(a => a.trim()), correct: q.correct })) };
+    try {
+      if (editor.id) await api("PUT", "/api/sets/" + editor.id, body);
+      else editor.id = (await api("POST", "/api/sets", body)).id;
+      $("ed-title").textContent = "Edit set";
+      markDirty(false); toast("Set saved");
+    } catch (e) { $("ed-errors").textContent = e.message; $("ed-errors").hidden = false; }
+  });
+
+  // ---------- AI ----------
+  $("ai-go").addEventListener("click", async () => {
+    const topic = $("ai-topic").value.trim();
+    if (!topic) { $("ai-topic").focus(); return; }
+    const btn = $("ai-go");
+    btn.disabled = true; btn.textContent = "Generating and checking...";
+    try {
+      const d = await api("POST", "/api/ai/generate", { topic, count: +$("ai-count").value || 8,
+        level: $("ai-level").value.trim(), notes: $("ai-notes").value.trim() });
+      // replace an untouched blank first question, otherwise append
+      const onlyBlank = editor.questions.length === 1 && !editor.questions[0].question && !editor.questions[0].answers.some(Boolean);
+      const offset = onlyBlank ? 0 : editor.questions.length;
+      editor.questions = (onlyBlank ? [] : editor.questions).concat(d.questions);
+      if (!$("ed-name").value.trim()) $("ed-name").value = topic;
+      d.report.items.forEach(it => {
+        if (it.index == null) return;
+        const k = offset + it.index;
+        // local checks are recomputed live in the editor, so keep only the AI review notes
+        if (it.source === "review") (editor.issues[k] = editor.issues[k] || []).push([it.severity === "error" ? "e" : "w", "Answer check: " + it.message]);
+        if (it.source === "check" && /Duplicate/.test(it.message)) (editor.issues[k] = editor.issues[k] || []).push(["w", it.message]);
+      });
+      showReport(d.report, offset);
+      markDirty(); renderQuestions();
+      toast(d.questions.length + " questions added");
+    } catch (e) {
+      showReport({ summary: e.message, errors: 1, warnings: 0, items: [], reviewed: false, failed: true }, 0);
+    } finally {
+      btn.disabled = false; btn.textContent = "Generate questions";
+    }
+  });
+
+  function showReport(r, offset) {
+    $("report").hidden = false;
+    const cls = r.failed || r.errors ? "err" : r.warnings ? "warn" : "info";
+    $("report-summary").innerHTML = `<div class="alert ${cls}">${esc(r.summary)}${!r.failed && !r.errors && !r.warnings ? " Still read through each question before using it." : ""}</div>`;
+    $("report-items").innerHTML = r.items.map(it => {
+      const where = it.index == null ? "" : `<b>Q${offset + it.index + 1}</b> `;
+      const src = it.source === "review" ? "answer check" : "format check";
+      return `<li class="${it.severity === "error" ? "e" : "w"}">${where}${esc(it.message)} <span class="muted">(${src})</span></li>`;
+    }).join("");
+  }
+  $("report-close").addEventListener("click", () => $("report").hidden = true);
+
+  // ---------- results ----------
+  let currentSession = null;
+  async function showResultsList() {
+    $("results-list-view").hidden = false; $("result-view").hidden = true;
+    let list = [];
+    try { list = (await api("GET", "/api/sessions")).sessions; } catch (e) { toast(e.message); }
+    $("sessions-empty").hidden = list.length > 0;
+    $("sessions").innerHTML = list.map(s => {
+      const pct = s.accuracy == null ? null : Math.round(s.accuracy * 100);
+      const live = s.ended_at == null ? ' <span class="pill rec" style="color:var(--danger)"><span class="dot"></span>Live</span>' : "";
+      return `<tr class="click" data-id="${s.id}"><td>${esc(fmtDate(s.started_at))}${live}</td><td><b>${esc(s.set_name)}</b></td>
+        <td class="num">${s.rounds}</td><td class="num">${s.players}</td>
+        <td>${pct == null ? "-" : `<span class="bar-wrap"><span class="bar-fill" style="display:block;width:${pct}%"></span></span> ${pct}%`}</td>
+        <td class="num"><span class="muted">View &rarr;</span></td></tr>`;
+    }).join("");
+  }
+  $("sessions").addEventListener("click", e => { const tr = e.target.closest("tr[data-id]"); if (tr) openSession(+tr.dataset.id); });
+  $("res-back").addEventListener("click", showResultsList);
+  $("res-delete").addEventListener("click", async () => {
+    if (!currentSession || !confirm("Permanently delete this session's results?")) return;
+    try { await api("DELETE", "/api/sessions/" + currentSession); toast("Session deleted"); showResultsList(); }
+    catch (e) { toast(e.message); }
+  });
+
+  async function openSession(id) {
+    let s;
+    try { s = (await api("GET", "/api/sessions/" + id)).session; } catch (e) { toast(e.message); return; }
+    currentSession = id;
+    $("results-list-view").hidden = true; $("result-view").hidden = false;
+    $("res-title").textContent = s.set_name;
+    $("res-meta").textContent = `Session #${s.id} - ${fmtDate(s.started_at)}` + (s.ended_at ? "" : " - still running");
+    $("res-csv").href = `/api/sessions/${s.id}.csv`;
+
+    const players = [...new Set(s.rounds.flatMap(r => r.responses.map(p => p.player)))].sort();
+    const score = p => s.rounds.reduce((n, r) => n + (r.responses.find(x => x.player === p && x.is_correct) ? 1 : 0), 0);
+    players.sort((a, b) => score(b) - score(a) || a.localeCompare(b));
+    $("res-matrix").innerHTML = `<thead><tr><th>Player</th>${s.rounds.map(r => `<th title="${esc(r.question)}">Q${r.q_number}</th>`).join("")}<th>Score</th></tr></thead>
+      <tbody>${players.map(p => `<tr><td><b>${esc(p)}</b></td>${s.rounds.map(r => {
+        const x = r.responses.find(y => y.player === p);
+        if (!x) return '<td class="none" title="Not connected">&middot;</td>';
+        if (x.is_correct) return `<td class="tick" title="${esc(x.answer)}">&#10003;</td>`;
+        return `<td class="cross" title="${esc(x.answer || "No zone")}">${x.answer == null ? "&ndash;" : "&#10007;"}</td>`;
+      }).join("")}<td><b>${score(p)}</b> / ${s.rounds.length}</td></tr>`).join("") ||
+      `<tr><td colspan="${s.rounds.length + 2}" class="empty-state">No responses recorded.</td></tr>`}</tbody>`;
+
+    $("res-questions").innerHTML = s.rounds.map(r => {
+      const n = r.responses.length, ok = r.responses.filter(p => p.is_correct).length;
+      const counts = {};
+      r.responses.forEach(p => { const k = p.answer == null ? "(no zone)" : p.answer; counts[k] = (counts[k] || 0) + 1; });
+      const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+      const pct = n ? Math.round(100 * ok / n) : 0;
+      return `<tr><td>${r.q_number}</td><td>${esc(r.question)}</td><td>${esc(r.answers[r.correct])}</td>
+        <td><span class="bar-wrap"><span class="bar-fill" style="display:block;width:${pct}%"></span></span> ${ok}/${n}</td>
+        <td>${top ? esc(top[0]) + ` <span class="muted">(${top[1]})</span>` : "-"}</td></tr>`;
+    }).join("");
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>

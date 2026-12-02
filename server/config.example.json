@@ -1,0 +1,20 @@
+{
+  "teacher_password": "test-pw",
+
+  "database": "pinecraft.db",
+
+  "quiz": {
+    "read_seconds": 8,
+    "answer_seconds": 10
+  },
+
+  "stream": {
+    "reconnect_grace_seconds": 30
+  },
+
+  "ai": {
+    "enabled": true,
+    "api_key": [API_KEY],
+    "model": "gemini-4-argon"
+  }
+}

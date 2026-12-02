@@ -1,0 +1,22 @@
+{
+  "name": "hacksheffield11-pi-necraft",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {},
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/EllMoorby/HackSheffield11-Pi-neCraft.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/EllMoorby/HackSheffield11-Pi-neCraft/issues"
+  },
+  "homepage": "https://github.com/EllMoorby/HackSheffield11-Pi-neCraft#readme",
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^26.6.11"
+  }
+}
